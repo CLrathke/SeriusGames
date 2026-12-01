@@ -64,6 +64,9 @@ Este repositório reúne os **dois projetos Unity** que estamos desenvolvendo. A
 2. No terminal:
    ```bash
    git lfs install
+   # SSH (recomendado neste Mac, já autorizado no GitHub):
+   git clone git@github.com:CLrathke/SeriusGames.git
+   # Ou HTTPS, se preferir entrar com login/senha no navegador:
    git clone https://github.com/CLrathke/SeriusGames.git
    ```
 3. No Unity Hub: **Add → Add project from disk**.
