@@ -1,0 +1,8 @@
+newmtl Piso
+Kd 0.22 0.22 0.25
+Ks 0.05 0.05 0.05
+
+newmtl Madeira
+Kd 0.65 0.48 0.30
+Ks 0.05 0.05 0.05
+

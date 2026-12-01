@@ -1,0 +1,11 @@
+{
+    "name": "Christianlangg.PrefabsReabilitacao.Tests",
+    "references": [
+        "Christianlangg.PrefabsReabilitacao"
+    ],
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": []
+}

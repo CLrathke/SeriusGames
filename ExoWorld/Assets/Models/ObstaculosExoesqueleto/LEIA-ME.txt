@@ -1,0 +1,64 @@
+Obstaculos 3D para treino de reabilitacao com exoesqueleto
+Unidade: 1 = 1 metro. Cada .obj acompanha seu .mtl (mantenha juntos).
+Dimensoes de referencia para simulacao; valide com a equipe clinica antes de uso real.
+
+[1_facil] F1_Faixa_Texturizada
+  Faixa de piso 3,0 x 0,9 m com 12 relevos de 1,5 cm
+  Foco: Percepção de piso e liberação do pé
+  Caixa: 3.00 x 0.03 x 0.90 m (C x A x L)
+
+[1_facil] F2_Barreira_Baixa_5cm
+  Barra de transposição a 5 cm, largura 0,9 m
+  Foco: Primeira transposição de obstáculo
+  Caixa: 0.20 x 0.09 x 0.96 m (C x A x L)
+
+[1_facil] F3_Rampa_Suave_5graus
+  Rampa de 5° (3,0 m) + patamar de 1,2 m, largura 1,0 m
+  Foco: Controle de tornozelo e joelho em subida leve
+  Caixa: 4.20 x 0.26 x 1.00 m (C x A x L)
+
+[1_facil] F4_Marcadores_de_Passada
+  8 discos alternados (E/D), passo de 0,5 m
+  Foco: Comprimento e simetria de passada
+  Caixa: 3.72 x 0.02 x 0.46 m (C x A x L)
+
+[2_medio] M1_Barreiras_Progressivas
+  3 barreiras a 10, 15 e 20 cm, espaçadas 1,2 m
+  Foco: Flexão de quadril/joelho e clearance
+  Caixa: 2.60 x 0.23 x 0.96 m (C x A x L)
+
+[2_medio] M2_Plano_Inclinado_Lateral_6graus
+  Plano com inclinação lateral de 6°, 3,0 x 1,2 m
+  Foco: Compensação frontal e controle de tronco
+  Caixa: 3.00 x 0.13 x 1.20 m (C x A x L)
+
+[2_medio] M3_Pedras_de_Apoio_Irregulares
+  10 pedras de 4 a 10 cm com deslocamento lateral
+  Foco: Precisão de apoio e variação de altura
+  Caixa: 5.35 x 0.10 x 1.00 m (C x A x L)
+
+[2_medio] M4_Slalom_de_Cones
+  6 cones de 40 cm alinhados a cada 1,0 m (contorno alternado)
+  Foco: Mudança de direção e giro com o exoesqueleto
+  Caixa: 5.26 x 0.40 x 0.26 m (C x A x L)
+
+[3_dificil] D1_Escada_Dupla_3_Degraus
+  3 degraus de 15 cm + patamar 0,9 m + descida, corrimãos de 0,9 m
+  Foco: Subida e descida de degraus
+  Caixa: 2.74 x 1.38 x 1.17 m (C x A x L)
+
+[3_dificil] D2_Trave_de_Equilibrio
+  Trave de 3,0 m x 15 cm x 10 cm com barras paralelas a 0,9 m
+  Foco: Equilíbrio com base estreita e apoio em barras
+  Caixa: 3.04 x 0.93 x 1.05 m (C x A x L)
+
+[3_dificil] D3_Piso_Ondulado
+  8 ondulações de 4 a 8 cm, 4,0 x 1,0 m
+  Foco: Adaptação contínua do apoio em superfície variável
+  Caixa: 4.00 x 0.08 x 1.00 m (C x A x L)
+
+[3_dificil] D4_Portal_Estreito_com_Soleira
+  Portal de 0,70 m de vão por 2,0 m de altura com soleira de 12 cm
+  Foco: Passagem em espaço restrito e transposição
+  Caixa: 0.20 x 2.10 x 2.00 m (C x A x L)
+

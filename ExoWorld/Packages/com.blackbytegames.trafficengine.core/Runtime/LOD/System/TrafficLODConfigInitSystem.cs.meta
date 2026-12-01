@@ -1,0 +1,9 @@
+fileFormatVersion: 2
+guid: fa66268ca0c1431488272a727f340cb8
+AssetOrigin:
+  serializedVersion: 1
+  productId: 316096
+  packageName: Traffic Engine - Core
+  packageVersion: 1.0
+  assetPath: Packages/com.blackbytegames.trafficengine.core/Runtime/LOD/System/TrafficLODConfigInitSystem.cs
+  uploadId: 875948

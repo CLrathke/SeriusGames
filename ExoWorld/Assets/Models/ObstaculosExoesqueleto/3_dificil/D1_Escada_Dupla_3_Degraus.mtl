@@ -1,0 +1,9 @@
+newmtl Piso
+Kd 0.22 0.22 0.25
+Ks 0.05 0.05 0.05
+
+newmtl Metal
+Kd 0.75 0.78 0.80
+Ks 0.60 0.60 0.60
+Ns 80
+

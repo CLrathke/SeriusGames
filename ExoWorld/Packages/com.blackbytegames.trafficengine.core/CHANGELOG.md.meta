@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: db0d192c85475b8479d4bbda18921d8f
+TextScriptImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 316096
+  packageName: Traffic Engine - Core
+  packageVersion: 1.0
+  assetPath: Packages/com.blackbytegames.trafficengine.core/CHANGELOG.md
+  uploadId: 875948

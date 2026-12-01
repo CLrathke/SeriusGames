@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: 5e00b8a01a5e7354eadcc01e3e2560d6
+PackageManifestImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 316096
+  packageName: Traffic Engine - Core
+  packageVersion: 1.0
+  assetPath: Packages/com.blackbytegames.trafficengine.core/package.json
+  uploadId: 875948

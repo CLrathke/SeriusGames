@@ -1,0 +1,97 @@
+# SeriusGames — introdução aos nossos projetos Unity
+
+Este repositório reúne os **dois projetos Unity** que estamos desenvolvendo. A ideia é simples: clonar em qualquer computador, abrir no Unity Hub e continuar de onde paramos.
+
+## Resumo rápido
+
+| Pasta | Nome amigável | O que é | Cena principal | Versão do Unity |
+|---|---|---|---|---|
+| `VR_Cros/` | **VR Cros** | Corrida em corredor com cadeira C400, NPC e cronômetro | `Assets/VR_Cross/Scenes/Cena_Corredor.unity` | `6000.6.9f1` |
+| `ExoWorld/` | **ExoWorld XR** | Caminhada/reabilitação em uma Avenida Paulista virtual | `Assets/Scenes/Fase2_SaoPaulo.unity` | `6000.6.8f1` |
+
+> Dica: o Unity `6000.6.9f1` abre os dois. Se ele perguntar sobre a versão do ExoWorld, aceite a atualização para `6000.6.9f1`.
+
+---
+
+## 1. VR_Cros — a corrida no corredor
+
+**Em uma frase:** você senta na cadeira C400, atravessa a faixa branca, vai até o cone e o Unity mostra quanto tempo levou.
+
+### Como funciona
+1. Ao abrir a cena, **o jogo já começa ativo** — não existe menu.
+2. A faixa branca fica em `z = 1,00`, bem à frente da cadeira.
+3. O cone fica em `z = 6,00`, exatamente **6 metros** de distância.
+4. A **1ª passagem** pela faixa é silenciosa: é só o "reconhecimento" do percurso.
+5. Vá voltar e cruz a faixa pela **2ª vez indo para frente**: aí começa a contagem, com um beep leve.
+6. Chegue no cone: o tempo para e é salvo.
+7. O resultado aparece **somente depois** de chegar e **fica na tela até você começar outra contagem**. Assim você consegue voltar ao ponto de partida e ainda ver o tempo.
+
+### Coisas que já ajustamos
+- A cadeira **não sobe no cone**: ela para na horizontal e o eixo Y só muda na rampa.
+- Não adicionamos mãos, joysticks ou controles novos. Continuam apenas: `DirectLocomotion`, `CameraHeightFix`, `RampGroundFollow`, `FootstepController`, `CharacterController` e `XR Origin`.
+- Janelas: **2 na esquerda** (`z=2,30` e `z=6,30`) e **1 na direita** (`z=6,30`, ao lado da porta), com as 3 faixas divisórias internas.
+- Os tempos reais ficam salvos fora do projeto, em `~/Library/Application Support/DefaultCompany/VR_Cros/VR_Cros/tempos_corrida.json`.
+
+### Onde ler mais
+- `VR_Cros/Assets/VR_Cross/INSTRUCOES.md` — regras do jogo.
+- `VR_Cros/Assets/VR_Cross/README.md` — visão geral do projeto.
+- `VR_Cros/HISTORICO_ALTERACOES.md` — tudo o que foi mudado e validado.
+
+---
+
+## 2. ExoWorld XR — a Avenida Paulista em VR
+
+**Em uma frase:** uma simulação urbana realista para caminhada/reabilitação, com prédios reais, trânsito, pedestres e semáforos.
+
+### O que tem na cena
+- **5.787 prédios** georreferenciados da Avenida Paulista (cerca de 1,1 km de cada lado), vindos do OpenStreetMap.
+- **MASP** ajustado manualmente e preservado na posição `(-19,26 ; 2,94 ; -19,03)`, escala 2.
+- **150 pedestres**, **14 carros**, **6 semáforos visuais**, **10 motoboys**, mobiliário, árvores, faixas, placas e grade de ciclovia.
+- Materiais PBR do Poly Haven (CC0), HDRIs para reflexo e skybox `Epic_BlueSunset` mantido para não mudar a iluminação.
+- Calibração: velocidade `0,97`, passo `1,1 s`, altura dos olhos `1,80 m`, bob `0,02 / 0,01 / 0,8`.
+- Sem HUD de imagética, EEG/IMU desligados, iluminação fixa.
+- Validação final: **29/29 critérios OK**.
+
+### Onde ler mais
+- `ExoWorld/docs/MANIFESTO_FASE2.md` — ponto de restauração e resumo da Fase 2.
+- `ExoWorld/Assets/Urban/CREDITOS_TEXTURAS.md` — créditos e licenças (OpenStreetMap ODbL, Poly Haven CC0, referências CET-SP etc.).
+
+---
+
+## Como abrir em qualquer computador
+
+1. Instale o **Unity Hub**, o **Git** e o **Git LFS**.
+2. No terminal:
+   ```bash
+   git lfs install
+   git clone https://github.com/CLrathke/SeriusGames.git
+   ```
+3. No Unity Hub: **Add → Add project from disk**.
+4. Selecione **uma** das pastas:
+   - `SeriusGames/VR_Cros` para a corrida;
+   - `SeriusGames/ExoWorld` para a Paulista.
+5. Abra a cena principal indicada na tabela do início.
+
+> Como o repositório contém **dois projetos** dentro dele, o botão "Add from repository" do Hub pode não reconhecer a raiz. O caminho garantido é clonar e usar **Add project from disk** em cada pasta.
+
+---
+
+## Arquivos grandes (importante)
+
+As texturas 4K, FBX, HDRIs e arquivos `.asset` grandes estão no **Git LFS**. Se você clonar sem o LFS, esses arquivos aparecem como pequenos arquivos de texto (ponteiros) e o Unity não consegue usá-los.
+
+Se isso acontecer:
+```bash
+git lfs install
+git lfs pull
+```
+
+---
+
+## Histórico
+
+Cada mudança importante foi registrada em:
+- `VR_Cros/HISTORICO_ALTERACOES.md`
+- `ExoWorld/docs/MANIFESTO_FASE2.md`
+
+Feito para continuarmos de onde paramos, em qualquer máquina. 🚀

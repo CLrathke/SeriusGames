@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: fdd8402b4f45d9545ac80e9e3e7c63b4
+AssemblyDefinitionImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 316096
+  packageName: Traffic Engine - Core
+  packageVersion: 1.0
+  assetPath: Packages/com.blackbytegames.trafficengine.core/Runtime/TrafficEngine.asmdef
+  uploadId: 875948

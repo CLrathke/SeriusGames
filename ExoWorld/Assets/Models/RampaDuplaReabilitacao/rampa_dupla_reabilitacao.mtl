@@ -1,0 +1,12 @@
+newmtl SuperficieAntiderrapante
+Kd 0.18 0.18 0.20
+Ks 0.05 0.05 0.05
+
+newmtl EstruturaMadeira
+Kd 0.65 0.48 0.30
+Ks 0.05 0.05 0.05
+
+newmtl MetalCorrimao
+Kd 0.75 0.78 0.80
+Ks 0.6 0.6 0.6
+Ns 80

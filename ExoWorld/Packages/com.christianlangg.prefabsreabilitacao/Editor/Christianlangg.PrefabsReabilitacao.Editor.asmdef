@@ -1,0 +1,10 @@
+{
+    "name": "Christianlangg.PrefabsReabilitacao.Editor",
+    "references": [
+      "Christianlangg.PrefabsReabilitacao"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": []
+}

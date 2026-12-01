@@ -1,0 +1,30 @@
+{
+  "name": "com.blackbytegames.trafficengine.core",
+  "version": "1.0.0",
+  "displayName": "Traffic Engine - Core",
+  "description": "Core foundation for the Traffic Engine suite. Provides LaneGraph ECS integration and a four-tier LOD system for use by Traffic Engine - Vehicle and Traffic Engine - Crowd plugins.",
+  "type": "tool",
+  "unity": "6000.0",
+  "unityRelease": "0f1",
+  "documentationUrl": "https://blackbytegames.github.io/trafficengine/core/",
+  "changelogUrl": "https://blackbytegames.github.io/trafficengine/core/#changelog.md",
+  "keywords": [
+    "traffic",
+    "dots",
+    "ecs",
+    "lod",
+    "lanegraph",
+    "traffic simulation",
+    "performance"
+  ],
+  "author": {
+    "name": "Sridhar Sekar",
+    "email": "sridogames@gmail.com"
+  },
+  "dependencies": {
+    "com.unity.entities": "1.0.16",
+    "com.unity.burst": "1.8.4",
+    "com.unity.collections": "2.1.4",
+    "com.unity.mathematics": "1.2.6"
+  }
+}

@@ -1,0 +1,140 @@
+newmtl tecido
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ns 25.0
+map_Kd texturas_cadeira/tecido.png
+
+newmtl camisa
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ns 25.0
+map_Kd texturas_cadeira/camisa.png
+
+newmtl calca
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ns 25.0
+map_Kd texturas_cadeira/calca.png
+
+newmtl couro
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ns 75.0
+map_Kd texturas_cadeira/couro.png
+
+newmtl borracha
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ns 25.0
+map_Kd texturas_cadeira/borracha.png
+
+newmtl metal
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ns 75.0
+map_Kd texturas_cadeira/metal.png
+
+newmtl plastico
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ns 75.0
+map_Kd texturas_cadeira/plastico.png
+
+newmtl pele
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ns 25.0
+map_Kd texturas_cadeira/pele.png
+
+newmtl preto
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ns 25.0
+map_Kd texturas_cadeira/preto.png
+
+newmtl vermelho
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ns 25.0
+map_Kd texturas_cadeira/vermelho.png
+
+newmtl logo
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ns 25.0
+map_Kd texturas_cadeira/logo.png
+
+newmtl vinho
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ns 25.0
+map_Kd texturas_cadeira/vinho.png
+
+newmtl pneu
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ns 25.0
+map_Kd texturas_cadeira/pneu.png
+
+newmtl espuma
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ns 25.0
+map_Kd texturas_cadeira/espuma.png
+
+newmtl padrao
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ns 25.0
+map_Kd texturas_cadeira/padrao.png
+
+newmtl laranja
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ns 25.0
+map_Kd texturas_cadeira/laranja.png
+
+newmtl c400
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ns 25.0
+map_Kd texturas_cadeira/c400.png
+
+newmtl branco
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ns 25.0
+map_Kd texturas_cadeira/branco.png
+
+newmtl azul
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ns 25.0
+map_Kd texturas_cadeira/azul.png
+
+newmtl verde
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ns 25.0
+map_Kd texturas_cadeira/verde.png
+

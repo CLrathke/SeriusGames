@@ -1,0 +1,54 @@
+# ------------------------------------------------------------------
+# SeriusGames - ignorados gerados pelo Unity / sistema
+# ------------------------------------------------------------------
+
+# Pastas que o Unity regenera sozinho
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+[Rr]ecordings/
+
+# Arquivos de solucao/IDE gerados
+*.csproj
+*.unityproj
+*.sln
+*.slnx
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+.vs/
+.vscode/
+.idea/
+.expo/
+
+# Controle de versao antigo / Plastic
+.plastic/
+.plastic4/
+ignore.conf
+
+# Binarios de sistema e crash logs
+*.apk
+*.aab
+*.app
+*.exe
+*.stackdump
+mono_crash.*
+sysinfo.txt
+.DS_Store
+Thumbs.db
+
+# Backups locais (o manifesto util esta em ExoWorld/docs/)
+Backups/
+.backup-*/
+.removed-*/

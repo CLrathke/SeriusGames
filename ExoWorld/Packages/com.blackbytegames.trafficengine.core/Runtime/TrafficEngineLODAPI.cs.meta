@@ -1,0 +1,9 @@
+fileFormatVersion: 2
+guid: 99ec703ca18ff49478857e0a43c8d141
+AssetOrigin:
+  serializedVersion: 1
+  productId: 316096
+  packageName: Traffic Engine - Core
+  packageVersion: 1.0
+  assetPath: Packages/com.blackbytegames.trafficengine.core/Runtime/TrafficEngineLODAPI.cs
+  uploadId: 875948

@@ -1,0 +1,9 @@
+fileFormatVersion: 2
+guid: 3792696834fb35c4c82d71b53925a4fc
+AssetOrigin:
+  serializedVersion: 1
+  productId: 316096
+  packageName: Traffic Engine - Core
+  packageVersion: 1.0
+  assetPath: Packages/com.blackbytegames.trafficengine.core/Runtime/LOD/System/TrafficLODCameraSystem.cs
+  uploadId: 875948

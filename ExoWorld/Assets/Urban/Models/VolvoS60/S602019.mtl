@@ -1,0 +1,68 @@
+newmtl mat_0001_glass_ex
+Kd 0.8000 0.8000 0.8000
+Ks 0.5 0.5 0.5
+Ns 64
+illum 2
+newmtl Material.010
+Kd 0.8000 0.8000 0.8000
+Ks 0.5 0.5 0.5
+Ns 64
+illum 2
+map_Kd textures/tex_00_inter.png
+newmtl mat_0003_chrom
+Kd 0.8000 0.8000 0.8000
+Ks 0.5 0.5 0.5
+Ns 64
+illum 2
+map_Kd textures/tex_01_metal.jpg
+newmtl Material.007
+Kd 0.8000 0.8000 0.8000
+Ks 0.5 0.5 0.5
+Ns 64
+illum 2
+map_Kd textures/tex_02_black.jpg
+newmtl Material.011
+Kd 0.8000 0.8000 0.8000
+Ks 0.5 0.5 0.5
+Ns 64
+illum 2
+map_Kd textures/tex_03_text.png
+newmtl Material.005
+Kd 0.8000 0.8000 0.8000
+Ks 0.5 0.5 0.5
+Ns 64
+illum 2
+map_Kd textures/tex_04_lights.png
+newmtl Material
+Kd 0.8000 0.8000 0.8000
+Ks 0.5 0.5 0.5
+Ns 64
+illum 2
+map_Kd textures/tex_05_rotor_j.png
+newmtl Material.008
+Kd 0.8000 0.8000 0.8000
+Ks 0.5 0.5 0.5
+Ns 64
+illum 2
+map_Kd textures/tex_06_wheel.png
+newmtl Material.009
+Kd 0.8000 0.8000 0.8000
+Ks 0.5 0.5 0.5
+Ns 64
+illum 2
+map_Kd textures/tex_07_tire_j.png
+newmtl mat_0000_rotor_j
+Kd 0.8000 0.8000 0.8000
+Ks 0.5 0.5 0.5
+Ns 64
+illum 2
+newmtl Material.012
+Kd 0.8000 0.8000 0.8000
+Ks 0.5 0.5 0.5
+Ns 64
+illum 2
+newmtl mat_0001_tire_j
+Kd 0.8000 0.8000 0.8000
+Ks 0.5 0.5 0.5
+Ns 64
+illum 2

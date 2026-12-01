@@ -1,0 +1,8 @@
+newmtl Amarelo
+Kd 0.98 0.85 0.15
+Ks 0.10 0.10 0.10
+
+newmtl Madeira
+Kd 0.65 0.48 0.30
+Ks 0.05 0.05 0.05
+

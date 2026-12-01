@@ -1,0 +1,14 @@
+{
+    "name": "Christianlangg.PrefabsReabilitacao.Editor.Tests",
+    "references": [
+        "Christianlangg.PrefabsReabilitacao.Editor",
+        "Christianlangg.PrefabsReabilitacao"
+    ],
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": []
+}
