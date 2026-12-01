@@ -30,8 +30,7 @@ Este repositório reúne os **dois projetos Unity** que estamos desenvolvendo. A
 - A cadeira **não sobe no cone**: ela para na horizontal e o eixo Y só muda na rampa.
 - Não adicionamos mãos, joysticks ou controles novos. Continuam apenas: `DirectLocomotion`, `CameraHeightFix`, `RampGroundFollow`, `FootstepController`, `CharacterController` e `XR Origin`.
 - Janelas: **2 na esquerda** (`z=2,30` e `z=6,30`) e **1 na direita** (`z=6,30`, ao lado da porta), com as 3 faixas divisórias internas.
-- Cronômetro: começa ao **cruzar a faixa para frente**, para ao **cruzar a faixa de volta** (volta completa) e mostra o tempo só depois de concluir.
-- Os tempos reais ficam salvos fora do projeto, em `~/Library/Application Support/DefaultCompany/VR_Cros/VR_Cros/tempos_corrida.json`.
+- Cronômetro: começa ao **cruzar a faixa para frente**, para ao **cruzar a faixa de volta** (volta completa). Durante a corrida aparece apenas um texto discreto ("Contando..."); o tempo só aparece ao concluir.- Os tempos reais ficam salvos fora do projeto, em `~/Library/Application Support/DefaultCompany/VR_Cros/VR_Cros/tempos_corrida.json`.
 ### Onde ler mais
 - `VR_Cros/Assets/VR_Cross/INSTRUCOES.md` — regras do jogo.
 - `VR_Cros/Assets/VR_Cross/README.md` — visão geral do projeto.

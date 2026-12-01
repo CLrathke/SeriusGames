@@ -153,8 +153,9 @@ public static class VerificacaoCorrida
             Mover(ZFaixaEsperado + 0.5f);
             Check(campoEstado.GetValue(cron).ToString() == "Correndo",
                 "cruzar a faixa para frente inicia a contagem");
-            Check(resultado == null || !resultado.activeSelf,
-                "durante a corrida ainda NAO ha tempo na tela");
+            Check(resultado != null && resultado.activeSelf &&
+                  texto != null && texto.text == "Contando...",
+                "durante a corrida aparece texto discreto (sem tempo)");
             Check(CorridaCronometro.ContarRegistros() == antes,
                 "inicio da contagem nao salva tempo antes da volta");
 
@@ -179,8 +180,9 @@ public static class VerificacaoCorrida
             Mover(ZFaixaEsperado + 0.5f);
             Check(campoEstado.GetValue(cron).ToString() == "Correndo",
                 "nova passagem pela faixa inicia nova contagem");
-            Check(resultado == null || !resultado.activeSelf,
-                "resultado some apenas quando a nova contagem comeca");
+            Check(resultado != null && resultado.activeSelf &&
+                  texto != null && texto.text == "Contando...",
+                "resultado vira texto discreto quando a nova contagem comeca");
             Check(CorridaCronometro.ContarRegistros() == antes + 1,
                 "nova tentativa nao duplica registro");
 

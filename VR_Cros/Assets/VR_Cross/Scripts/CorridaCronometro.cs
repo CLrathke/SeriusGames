@@ -106,7 +106,10 @@ public class CorridaCronometro : MonoBehaviour
         // Sinal Sonoro leve: so no inicio da contagem, nada durante a corrida.
         if (somInicio != null && somInicio.clip != null)
             somInicio.PlayOneShot(somInicio.clip, 0.30f);
-        if (resultado != null) resultado.SetActive(false);
+        // Texto discreto durante a corrida: avisa que a contagem comecou,
+        // sem mostrar o tempo (que so aparece ao concluir).
+        if (resultado != null) resultado.SetActive(true);
+        if (textoResultado != null) textoResultado.text = "Contando...";
     }
 
     void Concluir()

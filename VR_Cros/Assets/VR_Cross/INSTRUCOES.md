@@ -7,8 +7,8 @@ Cena principal: `Assets/VR_Cross/Scenes/Cena_Corredor.unity` (única cena do Bui
 2. A cadeira C400 está à sua frente, com o NPC sentado. Olhe para frente e avance.
 3. A **faixa branca no piso**, 1 m à frente da cadeira (`z=1,00`), marca a
    largada e a chegada. Olhe levemente para baixo para vê-la.
-4. **Cruzar a faixa para frente** inicia a contagem, com um beep suave — nenhum
-   número aparece durante a corrida.
+4. **Cruzar a faixa para frente** inicia a contagem, com um beep suave. Durante
+   a corrida aparece apenas um texto discreto ("Contando..."), sem o tempo.
 5. O **cone laranja** está centralizado a 6,00 m da cadeira (`z=6,00`) e marca
    o ponto de retorno.
 6. **Cruzar a faixa de volta** (volta completa) encerra a tentativa: o tempo
