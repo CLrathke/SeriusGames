@@ -388,3 +388,12 @@ Registro atualizado em 30/11/2026. **Nenhum commit/push foi feito.**
 - `VR_Cross > Restaurar teto concreto cimento` — volta ao concreto `RGB(198/195/187)` (`Teto_Concreto_Cimento.png`).
 - `VR_Cross > Restaurar teto cinza liso` — volta ao teto original (`Teto_BaseColor`, repeat `6×6`).
 - `VR_Cross > Restaurar portas BarnDoor_01` — volta ao albedo/normal/AO anteriores das portas.
+
+---
+
+## 01/12 — entrada modular Fase 1 e limpeza do projeto
+
+- **Entrada modular Fase 1 publicada:** pacote compartilhado `Shared/com.seriusgames.entrada` com `IDispositivoEntrada`, `SinalEntrada`, `AcaoEntrada`, `EstadoControle`, `PerfilEntrada`, `RoteadorEntrada` e `AdaptadorImuUdp`. `DirectLocomotion` ganhou o campo opcional `entradaModular`; teclado/XR continuam com prioridade e o comportamento padrao nao muda.
+- **Validacao:** `VerificacaoEntradaModular.Run` retornou 100% OK no VR_Cros e no ExoWorld; `VerificacaoCorrida.Run` continuou 100% OK.
+- **Limpeza conservadora:** removidos 122 arquivos pesados nao referenciados pelas cenas (texturas 4K, modelos e audio), liberando 711 MB. Scripts, materiais, prefabs, settings, XR e documentacao preservados.
+- **Publicacao:** commit/push no GitHub com Git LFS e autenticacao SSH.

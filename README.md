@@ -110,6 +110,15 @@ git lfs pull
 
 ---
 
+## Melhorias recentes
+
+- **Entrada modular (Fase 1):** pacote compartilhado `Shared/com.seriusgames.entrada` com `IDispositivoEntrada`, `SinalEntrada`, `PerfilEntrada`, `RoteadorEntrada` e `AdaptadorImuUdp`. `DirectLocomotion` ganhou o campo opcional **Entrada Modular**, sem alterar o comportamento padrão.
+- **Projeto VR mais leve:** removidos **122 arquivos pesados não usados** (texturas 4K, modelos e áudio não referenciados pelas cenas), liberando **711 MB**. Scripts, materiais, prefabs, settings, XR e documentação foram preservados.
+- **Validações:** entrada modular e corrida validadas com **100% OK** no VR_Cros; entrada modular validada com **100% OK** no ExoWorld.
+- **GitHub:** autenticação por SSH configurada; Git LFS usado para os arquivos grandes.
+
+---
+
 ## Histórico
 
 Cada mudança importante foi registrada em:
