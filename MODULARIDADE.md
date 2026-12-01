@@ -166,6 +166,13 @@ sequenceDiagram
    `Assets/Settings/PerfilEntrada_IMU.asset`
 
 ### 6.3. Criar o roteador
+
+**Atalho:** arraste o prefab pronto
+`Assets/VR_Cross/Prefabs/EntradaModular.prefab` para a cena. Ele já vem com
+perfil, roteador e adaptador IMU configurados.
+
+Ou manualmente:
+
 1. Crie um GameObject chamado `EntradaModular`.
 2. Adicione `RoteadorEntrada`.
 3. Arraste o perfil para o campo **Perfil**.

@@ -96,8 +96,10 @@ sem editar o código do jogo.
 
 Como configurar: `Shared/com.seriusgames.entrada/README.md`.
 
-Explicação visual completa: `MODULARIDADE.md`.
----
+Atalho no VR_Cros: prefab pronto em
+`Assets/VR_Cross/Prefabs/EntradaModular.prefab`.
+
+Explicação visual completa: `MODULARIDADE.md`.---
 
 ## Arquivos grandes (importante)
 
