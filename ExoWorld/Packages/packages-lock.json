@@ -19,6 +19,12 @@
         "com.unity.test-framework": "1.6.0"
       }
     },
+    "com.seriusgames.entrada": {
+      "version": "file:../../Shared/com.seriusgames.entrada",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {}
+    },
     "com.unity.burst": {
       "version": "2.0.0",
       "depth": 1,
@@ -191,7 +197,7 @@
       }
     },
     "com.unity.xr.androidxr-openxr": {
-      "version": "1.4.0",
+      "version": "1.4.2",
       "depth": 0,
       "source": "registry",
       "dependencies": {
@@ -222,7 +228,7 @@
       "url": "https://packages.unity.com"
     },
     "com.unity.xr.compositionlayers": {
-      "version": "2.6.0",
+      "version": "2.6.1",
       "depth": 0,
       "source": "registry",
       "dependencies": {
@@ -256,7 +262,7 @@
       "url": "https://packages.unity.com"
     },
     "com.unity.xr.interaction.toolkit": {
-      "version": "3.5.1",
+      "version": "3.6.1",
       "depth": 0,
       "source": "registry",
       "dependencies": {

@@ -1,0 +1,18 @@
+{
+  "name": "SeriusGames.Entrada.Editor",
+  "rootNamespace": "SeriusGames.Entrada.Editor",
+  "references": [
+    "SeriusGames.Entrada"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

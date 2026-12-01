@@ -1,3 +1,4 @@
+using SeriusGames.Entrada;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -46,6 +47,10 @@ public class DirectLocomotion : MonoBehaviour
     public EegUdpReceiver eegReceiver;
     [Tooltip("Velocidade da rotação comandada pela IMU, em graus por segundo.")]
     public float eegTurnSpeed = 60f;
+
+    [Header("Entrada modular (opcional)")]
+    [Tooltip("Roteador de dispositivos externos. Vazio = comportamento atual.")]
+    public RoteadorEntrada entradaModular;
 
     private InputAction stickAction;
     private Vector2 smoothedInput;
@@ -216,6 +221,11 @@ public class DirectLocomotion : MonoBehaviour
     private void Update()
     {
         Vector2 raw = LerManual();
+
+        // Entrada modular so entra quando teclado/XR estao parados. Se o campo
+        // estiver vazio (padrao), nada muda em relacao ao comportamento atual.
+        if (raw.sqrMagnitude <= 0.0001f && entradaModular != null)
+            raw = entradaModular.Estado.Movimento;
 
         // Joystick/teclado são a única fonte de movimento (EEG desligado).
         if (raw.sqrMagnitude > 0.0001f)

@@ -1,0 +1,14 @@
+{
+  "name": "SeriusGames.Entrada",
+  "rootNamespace": "SeriusGames.Entrada",
+  "references": [],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

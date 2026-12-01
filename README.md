@@ -79,6 +79,25 @@ Este repositório reúne os **dois projetos Unity** que estamos desenvolvendo. A
 
 ---
 
+## Entrada modular (Fase 1)
+
+Os dois projetos agora compartilham o pacote `Shared/com.seriusgames.entrada`.
+Ele permite ligar **IMU**, e nas próximas fases **voz** e **joystick serial/USB**,
+sem editar o código do jogo.
+
+- Dispositivos publicam sinais neutros (`Origem`, `Nome`, `Valor`).
+- Um asset `PerfilEntrada` diz o que cada sinal faz (`MovimentoY`, `Giro`, `Iniciar`...).
+- Um `RoteadorEntrada` por cena aplica o perfil e entrega o estado ao
+  `DirectLocomotion` pelo novo campo **Entrada Modular**.
+- Tudo vem **desligado por padrão**: se o campo estiver vazio, o jogo se
+  comporta exatamente como antes.
+- Teclado/XR continuam com prioridade; o cronômetro do VR_Cros continua
+  começando na 2ª passagem.
+
+Como configurar: `Shared/com.seriusgames.entrada/README.md`.
+
+---
+
 ## Arquivos grandes (importante)
 
 As texturas 4K, FBX, HDRIs e arquivos `.asset` grandes estão no **Git LFS**. Se você clonar sem o LFS, esses arquivos aparecem como pequenos arquivos de texto (ponteiros) e o Unity não consegue usá-los.

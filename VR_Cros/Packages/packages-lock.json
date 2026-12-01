@@ -1,5 +1,11 @@
 {
   "dependencies": {
+    "com.seriusgames.entrada": {
+      "version": "file:../../Shared/com.seriusgames.entrada",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {}
+    },
     "com.unity.burst": {
       "version": "2.0.0",
       "depth": 2,
