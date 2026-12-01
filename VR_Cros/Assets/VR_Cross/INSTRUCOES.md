@@ -6,17 +6,16 @@ Cena principal: `Assets/VR_Cross/Scenes/Cena_Corredor.unity` (única cena do Bui
 1. Abra a cena e entre no Play/óculos. **Não há menu**: a corrida já começa ativa.
 2. A cadeira C400 está à sua frente, com o NPC sentado. Olhe para frente e avance.
 3. A **faixa branca no piso**, 1 m à frente da cadeira (`z=1,00`), marca a
-   largada. Olhe levemente para baixo para vê-la. A **1ª passagem** para frente
-   é silenciosa: nada é contado nem salvo. Volte para trás da faixa.
-4. Na **2ª passagem** para frente, um beep suave avisa que a contagem começou —
-   nenhum número aparece nesse momento.
-5. O **cone laranja** está centralizado a 6,00 m da cadeira (`z=6,00`). Chegue
-   a ~1 m dele para parar o tempo.
-6. O resultado ("Tempo: XX.XX s") aparece **somente depois** de chegar e
-   continua visível até a próxima contagem começar, para você poder voltar ao
-   ponto de partida e ainda ver o tempo. Para tentar de novo, faça outra ida,
-   volte e cruze a faixa pela 2ª vez: a nova contagem começa e os tempos
-   anteriores permanecem salvos.
+   largada e a chegada. Olhe levemente para baixo para vê-la.
+4. **Cruzar a faixa para frente** inicia a contagem, com um beep suave — nenhum
+   número aparece durante a corrida.
+5. O **cone laranja** está centralizado a 6,00 m da cadeira (`z=6,00`) e marca
+   o ponto de retorno.
+6. **Cruzar a faixa de volta** (volta completa) encerra a tentativa: o tempo
+   para e é salvo.
+7. O resultado ("Tempo: XX.XX s") aparece **somente depois** de concluir e
+   continua visível até a próxima contagem começar. Para tentar de novo, cruze
+   a faixa para frente novamente; os tempos anteriores permanecem salvos.
 
 ## Onde ficam os tempos
 - `PlayerPrefs["VR_Cros_Corrida_Tempos"]`

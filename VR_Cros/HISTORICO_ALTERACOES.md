@@ -397,3 +397,12 @@ Registro atualizado em 30/11/2026. **Nenhum commit/push foi feito.**
 - **Validacao:** `VerificacaoEntradaModular.Run` retornou 100% OK no VR_Cros e no ExoWorld; `VerificacaoCorrida.Run` continuou 100% OK.
 - **Limpeza conservadora:** removidos 122 arquivos pesados nao referenciados pelas cenas (texturas 4K, modelos e audio), liberando 711 MB. Scripts, materiais, prefabs, settings, XR e documentacao preservados.
 - **Publicacao:** commit/push no GitHub com Git LFS e autenticacao SSH.
+
+---
+
+## 01/12 — cronometro passa a medir volta completa
+
+- **Mudanca de regra:** o tempo agora comeca ao cruzar a faixa para frente e encerra ao cruzar a faixa de volta (volta completa). O cone continua como ponto de retorno visual; o tempo e mostrado apenas depois de concluir.
+- `CorridaCronometro.cs`: removida a dependencia do cone para parar; agora usa cruzamento para frente (inicio) e cruzamento de volta (fim). O resultado continua visivel ate a proxima contagem comecar.
+- `VerificacaoCorrida.cs`: simulacao atualizada para ida e volta pela faixa; validacao retornou 100% OK.
+- `INSTRUCOES.md` e `README.md` atualizados com a nova regra.

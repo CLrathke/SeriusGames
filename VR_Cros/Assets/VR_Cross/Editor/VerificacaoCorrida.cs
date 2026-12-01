@@ -116,8 +116,8 @@ public static class VerificacaoCorrida
             "referencias do cronometro conferidas");
         var campoPassagensParaIniciar = tipo.GetField("passagensParaIniciar", Todos);
         var campoPassagensAtuais = tipo.GetField("passagensAtuais", Todos);
-        Check(campoPassagensParaIniciar != null && cron.passagensParaIniciar == 2,
-            "cronometro configurado para iniciar na 2ª passagem para frente");
+        Check(campoPassagensParaIniciar != null && cron.passagensParaIniciar >= 1,
+            "cronometro configurado para iniciar na 1a passagem pela faixa");
         Check(campoPassagensAtuais != null, "contador de passagens presente");
         Check(movimento != null && movimento.rig == rig,
             "DirectLocomotion move o XR Origin (sem controles novos)");
@@ -146,36 +146,23 @@ public static class VerificacaoCorrida
             Mover(ZFaixaEsperado - 0.5f);
             Check(resultado == null || !resultado.activeSelf,
                 "antes da faixa nao ha tempo na tela");
-            Check(campoEstado.GetValue(cron).ToString() == "AguardandoFaixa" && Passagens() == 0,
+            Check(campoEstado.GetValue(cron).ToString() == "AguardandoFaixa",
                 "antes da faixa o jogo esta aguardando");
 
-            // 1ª passagem para frente: silenciosa, nao inicia nem salva nada.
-            Mover(ZFaixaEsperado + 0.5f);
-            Check(campoEstado.GetValue(cron).ToString() == "AguardandoFaixa" && Passagens() == 1,
-                "1ª passagem para frente nao inicia a contagem");
-            Check(resultado == null || !resultado.activeSelf,
-                "1ª passagem nao mostra tempo na tela");
-            Check(CorridaCronometro.ContarRegistros() == antes,
-                "1ª passagem nao grava registro");
-
-            // Voltar para trás da faixa nao conta como passagem de largada.
-            Mover(ZFaixaEsperado - 0.5f);
-            Check(campoEstado.GetValue(cron).ToString() == "AguardandoFaixa" && Passagens() == 1,
-                "voltar para trás da faixa nao zera nem soma passagem");
-
-            // 2ª passagem para frente: contagem comeca, ainda sem tempo na tela.
+            // Cruzar a faixa para frente inicia a contagem (volta completa).
             Mover(ZFaixaEsperado + 0.5f);
             Check(campoEstado.GetValue(cron).ToString() == "Correndo",
-                "2ª passagem para frente dispara a contagem sem menu/botao");
+                "cruzar a faixa para frente inicia a contagem");
             Check(resultado == null || !resultado.activeSelf,
                 "durante a corrida ainda NAO ha tempo na tela");
             Check(CorridaCronometro.ContarRegistros() == antes,
-                "inicio da contagem nao salva tempo antes do cone");
+                "inicio da contagem nao salva tempo antes da volta");
 
-            // Chega ao cone: tempo aparece e e salvo.
+            // Ida e volta: cruzar a faixa de novo encerra e salva.
             Mover(6f);
+            Mover(ZFaixaEsperado - 0.5f);
             Check(campoEstado.GetValue(cron).ToString() == "Concluido",
-                "chegar ao cone encerra a tentativa");
+                "cruzar a faixa de volta encerra a tentativa (volta completa)");
             Check(resultado != null && resultado.activeSelf,
                 "tempo aparece na tela SOMENTE depois de concluir");
             Check(texto != null && texto.text.StartsWith("Tempo:"),
@@ -184,18 +171,14 @@ public static class VerificacaoCorrida
                 "tempo salvo (registros " + antes + " -> " + CorridaCronometro.ContarRegistros() + ")");
             Check(File.Exists(arquivo), "JSON de tempos gravado em " + arquivo);
 
-            // O resultado permanece visivel ao voltar ao ponto de partida,
-            // para o usuario ver o tempo; so some na 2a passagem (inicio real).
+            // O resultado permanece visivel ao voltar ao ponto de partida;
+            // so some quando a nova contagem comeca.
             Mover(ZFaixaEsperado - 0.5f);
             Check(resultado != null && resultado.activeSelf,
                 "voltando ao ponto de partida o tempo continua visivel");
             Mover(ZFaixaEsperado + 0.5f);
-            Check(Passagens() == 1 && (resultado != null && resultado.activeSelf),
-                "1ª passagem da nova tentativa nao inicia nem esconde o resultado");
-            Mover(ZFaixaEsperado - 0.5f);
-            Mover(ZFaixaEsperado + 0.5f);
             Check(campoEstado.GetValue(cron).ToString() == "Correndo",
-                "2ª passagem da nova tentativa inicia a contagem");
+                "nova passagem pela faixa inicia nova contagem");
             Check(resultado == null || !resultado.activeSelf,
                 "resultado some apenas quando a nova contagem comeca");
             Check(CorridaCronometro.ContarRegistros() == antes + 1,

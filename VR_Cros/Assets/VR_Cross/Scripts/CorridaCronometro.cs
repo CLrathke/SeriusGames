@@ -27,8 +27,8 @@ public class CorridaCronometro : MonoBehaviour
     public Transform cone;
     [Tooltip("Coordenada Z da faixa branca de partida.")]
     public float zFaixa;
-    [Tooltip("Passagens adiante pela faixa nesta tentativa. O tempo começa na 2ª.")]
-    public int passagensParaIniciar = 2;
+    [Tooltip("Mantido por compatibilidade. A contagem agora comeca na 1a passagem pela faixa.")]
+    public int passagensParaIniciar = 1;
     [Tooltip("Distancia XZ ate o cone que encerra a tentativa (metros).")]
     public float raioChegada = 0.75f;
 
@@ -84,19 +84,16 @@ public class CorridaCronometro : MonoBehaviour
         if (cadeira == null) return;
 
         float z = ZCadeira();
-        // Somente cruzamentos no sentido da corrida (de tras para frente)
-        // contam como passagem; voltar pela faixa nao reinicia a contagem.
-        bool cruzou = ultimoZ < zFaixa && z >= zFaixa;
+        // A faixa e o ponto de largada e de chegada: cruzar para frente inicia
+        // a contagem; cruzar de volta (volta completa) encerra e salva.
+        bool cruzouFrente = ultimoZ < zFaixa && z >= zFaixa;
+        bool cruzouVolta = ultimoZ > zFaixa && z <= zFaixa;
         ultimoZ = z;
 
-        if ((estado == Estado.AguardandoFaixa || estado == Estado.Concluido) && cruzou)
-        {
-            passagensAtuais++;
-            if (passagensAtuais >= Mathf.Max(1, passagensParaIniciar))
-                IniciarContagem();
-        }
+        if ((estado == Estado.AguardandoFaixa || estado == Estado.Concluido) && cruzouFrente)
+            IniciarContagem();
 
-        if (estado == Estado.Correndo && DistanciaAoCone() <= raioChegada)
+        if (estado == Estado.Correndo && cruzouVolta)
             Concluir();
     }
 
