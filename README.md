@@ -96,6 +96,7 @@ sem editar o código do jogo.
 
 Como configurar: `Shared/com.seriusgames.entrada/README.md`.
 
+Explicação visual completa: `MODULARIDADE.md`.
 ---
 
 ## Arquivos grandes (importante)
