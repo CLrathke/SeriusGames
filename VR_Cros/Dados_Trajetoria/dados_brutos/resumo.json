@@ -1,5 +1,5 @@
 {
-  "gerado_em": "2026-12-02 14:46:07",
+  "gerado_em": "2026-12-02 15:05:34",
   "fonte": {
     "geometria": "FaixaGuiaSetup/FaixaGuiaController (Cena_Corredor)",
     "tempos_reais": "/Users/christianlang/Library/Preferences/unity.DefaultCompany.VR_Cros.plist",
@@ -82,14 +82,14 @@
     "pontuacao": 100
   },
   "corridas_reais": {
-    "total_registros": 8,
+    "total_registros": 10,
     "registros_layout_atual": {
-      "n": 5,
-      "media_s": 18.06580352783203,
-      "mediana_s": 14.262298583984375,
+      "n": 7,
+      "media_s": 19.72285325186593,
+      "mediana_s": 18.522315979003906,
       "min_s": 14.203132629394531,
       "max_s": 29.09130859375,
-      "desvio_padrao_s": 5.75704246278145
+      "desvio_padrao_s": 5.556001392999499
     },
     "obs": "O jogo grava apenas o tempo final de cada tentativa; não há telemetria por amostra."
   },

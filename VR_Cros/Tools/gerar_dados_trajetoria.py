@@ -763,6 +763,73 @@ def escrever_dados(d, r, ref, corridas, stats_corridas):
         )
     salvar_csv(DADOS / "volta_referencia.csv", cabecalho, linhas)
 
+    # gabarito_marcacao_piso.csv -------------------------------------------
+    descricoes_wp = [
+        "Início da faixa (sobre a linha de largada)",
+        "Meio da haste reta",
+        "Entroncamento do laço (início da abertura)",
+        "Saída direita do entroncamento",
+        "Aproximação direita ao cone",
+        "Entrada lateral direita (perto da menor distância ao cone)",
+        "Largura máxima direita do laço",
+        "Saída lateral direita (após o cone)",
+        "Curva superior direita",
+        "Aproximação ao topo (direita)",
+        "Topo do laço (ponto mais distante atrás do cone)",
+        "Aproximação ao topo (esquerda)",
+        "Curva superior esquerda",
+        "Saída lateral esquerda (após o cone)",
+        "Largura máxima esquerda do laço",
+        "Entrada lateral esquerda (perto da menor distância ao cone)",
+        "Aproximação esquerda ao cone",
+        "Entrada esquerda no entroncamento",
+        "Retorno ao entroncamento (fecha o laço)",
+    ]
+    linhas_gab = []
+    meia_fita_cm = (LARGURA * 0.5) * 100.0
+    raio_cone_cm = RAIO_BASE_CONE * 100.0
+    for idx_wp, (wx, _, wz) in enumerate(WAYPOINTS):
+        avanco_m = wz - Z_INICIO
+        dz_cone_m = wz - CONE[2]
+        rad_cone_m = math.hypot(wx - CONE[0], wz - CONE[2])
+        folga_borda_cone_cm = rad_cone_m * 100.0 - meia_fita_cm - raio_cone_cm
+        linhas_gab.append(
+            [
+                f"P{idx_wp:02d}",
+                fmt(wx, 4),
+                fmt(wx * 100.0, 2),
+                fmt(wz, 4),
+                fmt(wz * 100.0, 2),
+                fmt(avanco_m, 4),
+                fmt(avanco_m * 100.0, 2),
+                fmt(dz_cone_m, 4),
+                fmt(dz_cone_m * 100.0, 2),
+                fmt(rad_cone_m, 4),
+                fmt(rad_cone_m * 100.0, 2),
+                fmt(folga_borda_cone_cm, 2),
+                descricoes_wp[idx_wp],
+            ]
+        )
+    salvar_csv(
+        DADOS / "gabarito_marcacao_piso.csv",
+        [
+            "ponto",
+            "x_m",
+            "x_cm",
+            "z_desde_cadeira_m",
+            "z_desde_cadeira_cm",
+            "avanco_desde_largada_m",
+            "avanco_desde_largada_cm",
+            "z_relativo_cone_m",
+            "z_relativo_cone_cm",
+            "distancia_centro_cone_m",
+            "distancia_centro_cone_cm",
+            "folga_borda_interna_ate_base_cone_cm",
+            "descricao",
+        ],
+        linhas_gab,
+    )
+
     # resumo.json ----------------------------------------------------------
     payload = {
         "gerado_em": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -1362,6 +1429,488 @@ def fig_secao_transversal():
     plt.close(fig)
 
 
+def fig_gabarito_real(d, r):
+    pts = np.asarray(d["pontos"])
+    esq = np.asarray(d["borda_esq"])
+    dir_ = np.asarray(d["borda_dir"])
+    poligono = np.vstack([esq, dir_[::-1]])
+
+    fig = plt.figure(figsize=(18.0, 11.8), constrained_layout=True)
+    gs = fig.add_gridspec(1, 2, width_ratios=[1.15, 1.0])
+
+    # =========================================================================
+    # Painel esquerdo: Planta técnica cotada em metros (m) e centímetros (cm)
+    # =========================================================================
+    ax = fig.add_subplot(gs[0, 0])
+
+    # Paredes do corredor.
+    for wx in (-PAREDE_X, PAREDE_X):
+        ax.axvline(wx, color="#4b5563", ls=(0, (6, 3)), lw=1.4, zorder=1)
+    ax.text(
+        -PAREDE_X + 0.07,
+        7.15,
+        "Parede esq.: x = -3,05 m (-305 cm)",
+        rotation=90,
+        fontsize=8.0,
+        color="#374151",
+        va="center",
+    )
+    ax.text(
+        PAREDE_X - 0.07,
+        7.15,
+        "Parede dir.: x = +3,05 m (+305 cm)",
+        rotation=90,
+        fontsize=8.0,
+        color="#374151",
+        va="center",
+        ha="right",
+    )
+
+    # Cota de largura do corredor no topo.
+    z_cota_corr = 8.32
+    ax.annotate(
+        "",
+        xy=(-PAREDE_X, z_cota_corr),
+        xytext=(PAREDE_X, z_cota_corr),
+        arrowprops=dict(arrowstyle="<->", color="#1f2937", lw=1.3),
+        zorder=8,
+    )
+    ax.text(
+        0.0,
+        z_cota_corr + 0.07,
+        "Largura entre paredes: 6,10 m (610 cm)  |  Piso: 6,00 m (600 cm)",
+        ha="center",
+        va="bottom",
+        fontsize=8.8,
+        fontweight="semibold",
+        color="#1f2937",
+        bbox=dict(boxstyle="round,pad=0.22", fc="white", ec="#d1d5db", alpha=0.95),
+        zorder=9,
+    )
+
+    # Cadeira C400 na origem (0, 0) e rodas traseiras.
+    meia_bitola = BITOLA * 0.5
+    ax.scatter([0.0], [0.0], color="#111827", s=38, zorder=7)
+    for lado in (-1, 1):
+        ax.add_patch(
+            Rectangle(
+                (lado * meia_bitola - 0.04, -0.14),
+                0.08,
+                0.28,
+                facecolor="#374151",
+                edgecolor="#111827",
+                lw=1.0,
+                zorder=6,
+            )
+        )
+    ax.annotate(
+        "",
+        xy=(-meia_bitola, -0.24),
+        xytext=(meia_bitola, -0.24),
+        arrowprops=dict(arrowstyle="<->", color="#111827", lw=1.1),
+        zorder=7,
+    )
+    ax.text(
+        0.0,
+        -0.30,
+        "Cadeira (0; 0)\nBitola: 0,55 m (55,0 cm) [±27,5 cm]",
+        ha="center",
+        va="top",
+        fontsize=7.8,
+        color="#111827",
+        bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="#d1d5db", alpha=0.95),
+        zorder=8,
+    )
+
+    # Faixa branca de largada/chegada em z = 1,00 m (5,60 m x 0,22 m).
+    ax.add_patch(
+        Rectangle(
+            (-2.80, Z_INICIO - 0.11),
+            5.60,
+            0.22,
+            facecolor="#eff6ff",
+            edgecolor=COR_INICIO,
+            lw=1.5,
+            ls="-",
+            alpha=0.85,
+            zorder=2,
+        )
+    )
+    ax.text(
+        2.75,
+        Z_INICIO + 0.15,
+        "Faixa branca largada/chegada\nz = 1,00 m (100 cm)\n5,60 m (560 cm) × 0,22 m (22 cm)",
+        ha="right",
+        va="bottom",
+        fontsize=8.0,
+        color=COR_INICIO,
+        bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="#93c5fd", alpha=0.95),
+        zorder=8,
+    )
+
+    # Faixa guia contínua amarela (largura 0,14 m / 14 cm).
+    ax.fill(
+        poligono[:, 0],
+        poligono[:, 1],
+        color=COR_FAIXA,
+        alpha=0.92,
+        edgecolor=COR_BORDA,
+        linewidth=1.1,
+        zorder=3,
+        label="Faixa guia amarela: larg. 0,14 m (14 cm)",
+    )
+    ax.plot(
+        pts[:, 0],
+        pts[:, 2],
+        color=COR_CENTRO,
+        lw=1.2,
+        zorder=4,
+        label=f"Eixo central: {r['total']:.3f} m ({r['total']*100:.1f} cm)".replace(".", ","),
+    )
+
+    # Pontos de controle numerados no desenho (P0..P17).
+    desloc_rotulo = {
+        0: (0.14, -0.02, "left"),
+        1: (0.14, 0.00, "left"),
+        2: (0.16, -0.05, "left"),
+        3: (0.14, -0.04, "left"),
+        4: (0.14, -0.04, "left"),
+        5: (0.14, -0.02, "left"),
+        6: (0.14, 0.00, "left"),
+        7: (0.14, 0.04, "left"),
+        8: (0.12, 0.08, "left"),
+        9: (0.06, 0.13, "left"),
+        10: (0.00, 0.15, "center"),
+        11: (-0.06, 0.13, "right"),
+        12: (-0.12, 0.08, "right"),
+        13: (-0.14, 0.04, "right"),
+        14: (-0.14, 0.00, "right"),
+        15: (-0.14, -0.02, "right"),
+        16: (-0.14, -0.04, "right"),
+        17: (-0.14, -0.04, "right"),
+    }
+    for idx_wp in range(len(WAYPOINTS) - 1):
+        wx, _, wz = WAYPOINTS[idx_wp]
+        ax.scatter([wx], [wz], color="#7c2d12", s=26, zorder=7)
+        dx, dz, ha_align = desloc_rotulo.get(idx_wp, (0.12, 0.0, "left"))
+        rot = "P2/P18" if idx_wp == 2 else f"P{idx_wp}"
+        ax.text(
+            wx + dx,
+            wz + dz,
+            rot,
+            fontsize=7.6,
+            fontweight="semibold",
+            color="#7c2d12",
+            ha=ha_align,
+            va="center",
+            zorder=8,
+        )
+
+    # Cone em (0; 6,00 m / 600 cm) + círculo de menor distância.
+    ax.add_patch(
+        Circle(
+            (CONE[0], CONE[2]),
+            RAIO_BASE_CONE,
+            facecolor=COR_CONE,
+            edgecolor="#7c2d12",
+            lw=1.2,
+            zorder=7,
+            label="Cone: r = 0,24 m (24 cm) | Ø 0,48 m (48 cm)",
+        )
+    )
+    ax.add_patch(
+        Circle(
+            (CONE[0], CONE[2]),
+            r["dc_min"],
+            fill=False,
+            ls=":",
+            ec="#b45309",
+            lw=1.1,
+            zorder=5,
+        )
+    )
+    ax.text(
+        0.0,
+        CONE[2] - 0.36,
+        "Cone (0; 6,00 m / 600 cm)\nbase Ø 0,48 m (48 cm) | r = 24 cm",
+        ha="center",
+        va="top",
+        fontsize=8.0,
+        fontweight="semibold",
+        color="#7c2d12",
+        bbox=dict(boxstyle="round,pad=0.22", fc="white", ec="#fed7aa", alpha=0.95),
+        zorder=8,
+    )
+
+    # Cota radial direita no ponto de largura máxima P6 (z = 6,172 m).
+    z_p6 = WAYPOINTS[6][2]
+    x_p6 = WAYPOINTS[6][0]
+    ax.plot([0.0, x_p6], [z_p6, z_p6], color="#0f766e", ls="--", lw=0.9, zorder=5)
+    ax.annotate(
+        "",
+        xy=(0.0, z_p6),
+        xytext=(x_p6, z_p6),
+        arrowprops=dict(arrowstyle="<->", color="#0f766e", lw=1.2),
+        zorder=8,
+    )
+    ax.text(
+        x_p6 * 0.5,
+        z_p6 + 0.10,
+        f"{x_p6:.3f} m ({x_p6*100:.1f} cm)".replace(".", ","),
+        ha="center",
+        va="bottom",
+        fontsize=8.0,
+        fontweight="semibold",
+        color="#0f766e",
+        bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="#99f6e4", alpha=0.95),
+        zorder=9,
+    )
+
+    # Cota da folga livre mínima (base do cone até borda interna da faixa).
+    folga_livre_m = r["dc_min"] - RAIO_BASE_CONE - LARGURA * 0.5
+    ang_min = math.atan2(
+        pts[r["dc_min_idx"], 2] - CONE[2], pts[r["dc_min_idx"], 0] - CONE[0]
+    )
+    x_base = CONE[0] - RAIO_BASE_CONE * math.cos(ang_min)
+    z_base = CONE[2] + RAIO_BASE_CONE * math.sin(ang_min)
+    x_borda_int = CONE[0] - (r["dc_min"] - LARGURA * 0.5) * math.cos(ang_min)
+    z_borda_int = CONE[2] + (r["dc_min"] - LARGURA * 0.5) * math.sin(ang_min)
+    ax.annotate(
+        "",
+        xy=(x_base, z_base),
+        xytext=(x_borda_int, z_borda_int),
+        arrowprops=dict(arrowstyle="<->", color="#b91c1c", lw=1.3),
+        zorder=8,
+    )
+    ax.text(
+        -0.62,
+        5.22,
+        (
+            f"Folga livre mín.:\n{folga_livre_m:.3f} m ({folga_livre_m*100:.1f} cm)\n"
+            f"[centro-cone: {r['dc_min']:.3f} m / {r['dc_min']*100:.1f} cm]"
+        ).replace(".", ","),
+        ha="center",
+        va="top",
+        fontsize=7.7,
+        color="#991b1b",
+        bbox=dict(boxstyle="round,pad=0.22", fc="white", ec="#fecaca", alpha=0.95),
+        zorder=9,
+    )
+
+    # Cota de largura máxima externa do laço (abaixo do topo).
+    z_cota_laco = 6.60
+    ax.annotate(
+        "",
+        xy=(-x_p6, z_cota_laco),
+        xytext=(x_p6, z_cota_laco),
+        arrowprops=dict(arrowstyle="<->", color="#1d4ed8", lw=1.1),
+        zorder=7,
+    )
+    ax.text(
+        0.0,
+        z_cota_laco + 0.08,
+        (
+            f"Abertura máx. centro a centro: {2*x_p6:.3f} m ({2*x_p6*100:.1f} cm)\n"
+            f"Borda externa a externa: {2*x_p6 + LARGURA:.3f} m ({(2*x_p6 + LARGURA)*100:.1f} cm)"
+        ).replace(".", ","),
+        ha="center",
+        va="bottom",
+        fontsize=7.8,
+        color="#1e40af",
+        bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="#bfdbfe", alpha=0.95),
+        zorder=8,
+    )
+
+    # Cadeia de cotas verticais (eixo Z) à esquerda: x = -2,15 m e x = -2,75 m.
+    z_ent = WAYPOINTS[2][2]
+    z_topo = WAYPOINTS[10][2]
+    x_cota1 = -2.05
+    for z_ref in (0.0, Z_INICIO, z_ent, CONE[2], z_topo):
+        ax.plot([x_cota1 - 0.08, 0.0], [z_ref, z_ref], color="#9ca3af", ls=":", lw=0.8, zorder=1)
+
+    trechos_z = [
+        (0.0, Z_INICIO, "1,000 m\n(100,0 cm)"),
+        (Z_INICIO, z_ent, f"{z_ent - Z_INICIO:.3f} m\n({(z_ent - Z_INICIO)*100:.1f} cm)".replace(".", ",")),
+        (z_ent, CONE[2], f"{CONE[2] - z_ent:.3f} m\n({(CONE[2] - z_ent)*100:.1f} cm)".replace(".", ",")),
+        (CONE[2], z_topo, f"{z_topo - CONE[2]:.3f} m\n({(z_topo - CONE[2])*100:.1f} cm)".replace(".", ",")),
+    ]
+    for z0, z1, txt in trechos_z:
+        ax.annotate(
+            "",
+            xy=(x_cota1, z0),
+            xytext=(x_cota1, z1),
+            arrowprops=dict(arrowstyle="<->", color="#374151", lw=1.15),
+            zorder=7,
+        )
+        ax.text(
+            x_cota1 - 0.06,
+            0.5 * (z0 + z1),
+            txt,
+            ha="right",
+            va="center",
+            fontsize=7.8,
+            color="#1f2937",
+            bbox=dict(boxstyle="round,pad=0.16", fc="white", ec="#e5e7eb", alpha=0.94),
+            zorder=8,
+        )
+
+    # Cota acumulada na direita: Largada (z=1,00) -> Cone (z=6,00) e Largada -> Topo (z=7,763).
+    x_cota2 = 1.92
+    for z_ref in (Z_INICIO, CONE[2], z_topo):
+        ax.plot([0.0, x_cota2 + 0.08], [z_ref, z_ref], color="#9ca3af", ls=":", lw=0.8, zorder=1)
+    ax.annotate(
+        "",
+        xy=(x_cota2, Z_INICIO),
+        xytext=(x_cota2, CONE[2]),
+        arrowprops=dict(arrowstyle="<->", color="#9a3412", lw=1.2),
+        zorder=7,
+    )
+    ax.text(
+        x_cota2 + 0.06,
+        0.5 * (Z_INICIO + CONE[2]),
+        "Largada → Cone:\n5,000 m (500,0 cm)\n[Cadeira → Cone:\n6,000 m / 600,0 cm]",
+        ha="left",
+        va="center",
+        fontsize=7.8,
+        color="#9a3412",
+        bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="#fed7aa", alpha=0.95),
+        zorder=8,
+    )
+
+    ax.set_aspect("equal")
+    ax.set_xlim(-3.32, 3.32)
+    ax.set_ylim(-0.65, 8.65)
+    ax.set_xlabel("X lateral em metros (m)")
+    ax.set_ylabel("Z longitudinal em metros (m) — origem z = 0 na cadeira")
+    ax.set_title("Planta Técnica Cotada (m e cm) — Setup Completo no Piso")
+
+    # Eixos secundários em centímetros (cm) no topo e na direita.
+    sec_x = ax.secondary_xaxis("top", functions=(lambda m: m * 100.0, lambda cm: cm / 100.0))
+    sec_x.set_xlabel("X lateral em centímetros (cm)")
+    sec_y = ax.secondary_yaxis("right", functions=(lambda m: m * 100.0, lambda cm: cm / 100.0))
+    sec_y.set_ylabel("Z longitudinal em centímetros (cm)")
+
+    ax.legend(loc="lower right", bbox_to_anchor=(0.95, 0.16), fontsize=7.8, framealpha=0.95)
+
+    # =========================================================================
+    # Coluna direita: Resumo de especificações + Tabela de pontos P00..P18
+    # =========================================================================
+    gs_dir = gs[0, 1].subgridspec(2, 1, height_ratios=[0.92, 1.38])
+
+    # --- Painel superior direito: Especificações completas em m e cm ---
+    ax_info = fig.add_subplot(gs_dir[0, 0])
+    ax_info.axis("off")
+    ax_info.set_title(
+        "Medidas Exatas dos Elementos do Setup (em metros e centímetros)",
+        fontsize=11.5,
+        fontweight="semibold",
+        pad=6,
+    )
+
+    linhas_spec = [
+        ["Elemento / Medida", "Em metros (m)", "Em centímetros (cm)", "Referência para montagem física"],
+        ["Corredor (paredes / piso)", "6,100 m / 6,000 m", "610,0 cm / 600,0 cm", "Paredes x = ±3,05 m (±305 cm) | comp. 15 m (1500 cm)"],
+        ["Cadeira C400 e bitola", "x = 0,000 | z = 0,000", "x = 0,0 cm | z = 0,0 cm", "Bitola traseira: 0,550 m (55,0 cm) → rodas x = ±27,5 cm"],
+        ["Faixa branca (largada)", "z = 1,000 m", "z = 100,0 cm", "Comp. 5,60 m (560 cm) [x = ±280 cm] × larg. 22,0 cm"],
+        ["Cone laranja (centro/base)", "x = 0,000 | z = 6,000 m", "x = 0,0 cm | z = 600,0 cm", "5,00 m (500 cm) após largada | Base Ø 48 cm (r = 24 cm)"],
+        ["Faixa guia amarela (fita)", "0,140 m", "14,0 cm", "±7,0 cm do eixo central | folga roda-borda = 20,5 cm"],
+        ["Haste reta (P0 → P2)", "2,595 m", "259,5 cm", "De z = 1,000 m (100 cm) até P2 em z = 3,592 m (359,2 cm)"],
+        ["Entroncamento (P2) → cone", "2,408 m", "240,8 cm", "De z = 3,592 m (359,2 cm) até o cone em z = 6,000 m (600 cm)"],
+        ["Abertura máx. laço (P6/P14)", "±1,333 m (2,666 m)", "±133,3 cm (266,6 cm)", "Em z = 6,172 m (617,2 cm) | borda ext.-ext. = 280,6 cm"],
+        ["Topo do laço (P10)", "z = 7,763 m (+1,763 m)", "z = 776,3 cm (+176,3 cm)", "Borda ext. z = 7,833 m (783,3 cm) | int. = 769,3 cm"],
+        ["Menor distância ao cone", "1,329 m (centro)", "132,9 cm (centro)", "Folga livre base do cone → borda interna = 1,019 m (101,9 cm)"],
+        ["Comprimento da faixa", "13,263 m (pintada)", "1326,3 cm (pintada)", "Laço: 10,668 m (1066,8 cm) | Ida+volta: 15,858 m (1585,8 cm)"],
+    ]
+
+    tab_spec = ax_info.table(
+        cellText=linhas_spec[1:],
+        colLabels=linhas_spec[0],
+        loc="center",
+        cellLoc="left",
+        colWidths=[0.20, 0.17, 0.18, 0.45],
+    )
+    tab_spec.auto_set_font_size(False)
+    tab_spec.set_fontsize(7.2)
+    tab_spec.scale(1.0, 1.28)
+    for (row, col), cell in tab_spec.get_celld().items():
+        cell.set_edgecolor("#d1d5db")
+        if row == 0:
+            cell.set_facecolor("#1f2937")
+            cell.get_text().set_color("white")
+            cell.get_text().set_weight("bold")
+        elif row % 2 == 1:
+            cell.set_facecolor("#f9fafb")
+        else:
+            cell.set_facecolor("#ffffff")
+
+    # --- Painel inferior direito: Tabela de marcação dos waypoints P0..P18 ---
+    ax_tab = fig.add_subplot(gs_dir[1, 0])
+    ax_tab.axis("off")
+    ax_tab.set_title(
+        "Gabarito de Marcação no Piso — Coordenadas Exatas do Eixo Central da Faixa (P00 a P18)",
+        fontsize=11.2,
+        fontweight="semibold",
+        pad=6,
+    )
+
+    cab_wp = [
+        "Ponto",
+        "X lateral\n(m  |  cm)",
+        "Z desde Cadeira\n(m  |  cm)",
+        "Avanço Largada\n(m  |  cm)",
+        "Z rel. ao Cone\n(m  |  cm)",
+        "Dist. Centro Cone\n(m  |  cm)",
+        "Folga Borda\n(cm)",
+    ]
+    linhas_wp = []
+    meia_fita_cm = (LARGURA * 0.5) * 100.0
+    raio_cone_cm = RAIO_BASE_CONE * 100.0
+    for idx_wp, (wx, _, wz) in enumerate(WAYPOINTS):
+        av_m = wz - Z_INICIO
+        dz_m = wz - CONE[2]
+        rc_m = math.hypot(wx - CONE[0], wz - CONE[2])
+        folga_cm = rc_m * 100.0 - meia_fita_cm - raio_cone_cm
+        linhas_wp.append(
+            [
+                f"P{idx_wp:02d}",
+                f"{wx:+.3f} m | {wx*100:+.1f} cm".replace(".", ","),
+                f"{wz:.3f} m | {wz*100:.1f} cm".replace(".", ","),
+                f"{av_m:.3f} m | {av_m*100:.1f} cm".replace(".", ","),
+                f"{dz_m:+.3f} m | {dz_m*100:+.1f} cm".replace(".", ","),
+                f"{rc_m:.3f} m | {rc_m*100:.1f} cm".replace(".", ","),
+                f"{folga_cm:.1f} cm".replace(".", ","),
+            ]
+        )
+
+    tab_wp = ax_tab.table(
+        cellText=linhas_wp,
+        colLabels=cab_wp,
+        loc="center",
+        cellLoc="center",
+        colWidths=[0.07, 0.16, 0.16, 0.17, 0.16, 0.17, 0.11],
+    )
+    tab_wp.auto_set_font_size(False)
+    tab_wp.set_fontsize(7.5)
+    tab_wp.scale(1.0, 1.15)
+    for (row, col), cell in tab_wp.get_celld().items():
+        cell.set_edgecolor("#d1d5db")
+        if row == 0:
+            cell.set_facecolor("#78350f")
+            cell.get_text().set_color("white")
+            cell.get_text().set_weight("bold")
+        elif row in (1, 3, 7, 11, 15, 19):
+            cell.set_facecolor("#fef3c7")
+            if col == 0:
+                cell.get_text().set_weight("bold")
+        elif row % 2 == 1:
+            cell.set_facecolor("#f9fafb")
+        else:
+            cell.set_facecolor("#ffffff")
+
+    fig.savefig(FIGURAS / "07_gabarito_medidas_reais.png", bbox_inches="tight")
+    plt.close(fig)
+
+
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
@@ -1385,6 +1934,7 @@ def main():
     fig_referencia(ref)
     fig_corridas(corridas, stats, ref["tempo_total"])
     fig_secao_transversal()
+    fig_gabarito_real(d, r)
 
     print("Linha pintada ........: %.6f m" % r["total"])
     print("Haste ................: %.6f m" % r["entroncamento"])

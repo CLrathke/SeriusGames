@@ -46,20 +46,22 @@ As 3 primeiras corridas registradas (6,89 s, 8,15 s e 7,35 s) são anteriores à
 Dados_Trajetoria/
 ├── README.md
 ├── dados_brutos/
-│   ├── faixa_pontos.csv          # 361 amostras do centro da faixa + bordas
-│   ├── faixa_trechos.csv         # 18 trechos Catmull-Rom com comprimentos
-│   ├── faixa_resumo.csv          # métricas de geometria (chave;valor;unidade)
-│   ├── corridas_registradas.csv  # tempos reais salvos pelo jogo
-│   ├── metricas_trajetoria.csv   # métricas da volta de referência + tempos reais
-│   ├── volta_referencia.csv      # série temporal simulada a 60 Hz
-│   └── resumo.json               # tudo em formato JSON (para código)
+│   ├── faixa_pontos.csv            # 361 amostras do centro da faixa + bordas
+│   ├── faixa_trechos.csv           # 18 trechos Catmull-Rom com comprimentos
+│   ├── faixa_resumo.csv            # métricas de geometria (chave;valor;unidade)
+│   ├── gabarito_marcacao_piso.csv  # 19 pontos de controle (P00..P18) em m e cm
+│   ├── corridas_registradas.csv    # tempos reais salvos pelo jogo
+│   ├── metricas_trajetoria.csv     # métricas da volta de referência + tempos reais
+│   ├── volta_referencia.csv        # série temporal simulada a 60 Hz
+│   └── resumo.json                 # tudo em formato JSON (para código)
 └── figuras/
     ├── 01_planta_faixa.png
     ├── 02_perfil_distancia.png
     ├── 03_distancia_cone.png
     ├── 04_volta_referencia.png
     ├── 05_corridas_registradas.png
-    └── 06_secao_transversal.png
+    ├── 06_secao_transversal.png
+    └── 07_gabarito_medidas_reais.png
 ```
 
 Formato dos CSVs: separador `;`, decimal com vírgula (abre direto no Excel em português). Para ler no Python:
@@ -177,6 +179,7 @@ Tudo o que está nos CSVs em formato aninhado, mais as limitações e a origem d
 4. **`04_volta_referencia.png`** — velocidade, aceleração e distância em função do tempo, com as três fases.
 5. **`05_corridas_registradas.png`** — tempos reais (cinza = layout antigo; verde = layout atual), linha da referência e velocidade média.
 6. **`06_secao_transversal.png`** — esquema da bitola de 0,55 m, da faixa de 0,14 m e da folga ideal de 0,205 m de cada roda.
+7. **`07_gabarito_medidas_reais.png`** — planta técnica cotada em **metros (m) e centímetros (cm)** com eixos duplos (`m` e `cm`), todas as medidas dos elementos do setup e a tabela de coordenadas `P00..P18` para reproduzir o circuito em ambiente físico real.
 
 ---
 

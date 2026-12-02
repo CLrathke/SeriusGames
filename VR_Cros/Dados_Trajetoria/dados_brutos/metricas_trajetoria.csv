@@ -28,9 +28,9 @@ folga_minima_borda;20,500000;cm;referência;Folga de cada roda até a borda (ide
 percentual_tempo_na_faixa;100,000000;%;referência;Tempo com o centro dentro da faixa
 eficiencia_percurso;1,195648;adimensional;geometria;Percurso dirigido ÷ linha pintada
 pontuacao_controle;100,000000;pontos;referência;Nota da métrica de controle (ideal)
-corridas_layout_atual_n;5,000000;corridas;corridas reais (layout atual);Tentativas comparáveis
-corridas_layout_atual_media;18,065804;s;corridas reais (layout atual);Tempo médio
-corridas_layout_atual_mediana;14,262299;s;corridas reais (layout atual);Tempo mediano
+corridas_layout_atual_n;7,000000;corridas;corridas reais (layout atual);Tentativas comparáveis
+corridas_layout_atual_media;19,722853;s;corridas reais (layout atual);Tempo médio
+corridas_layout_atual_mediana;18,522316;s;corridas reais (layout atual);Tempo mediano
 corridas_layout_atual_melhor;14,203133;s;corridas reais (layout atual);Menor tempo
 corridas_layout_atual_pior;29,091309;s;corridas reais (layout atual);Maior tempo
-corridas_layout_atual_desvio_padrao;5,757042;s;corridas reais (layout atual);Desvio-padrão dos tempos
+corridas_layout_atual_desvio_padrao;5,556001;s;corridas reais (layout atual);Desvio-padrão dos tempos

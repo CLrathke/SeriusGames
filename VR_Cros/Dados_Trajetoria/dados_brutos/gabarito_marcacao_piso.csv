@@ -1,0 +1,20 @@
+ponto;x_m;x_cm;z_desde_cadeira_m;z_desde_cadeira_cm;avanco_desde_largada_m;avanco_desde_largada_cm;z_relativo_cone_m;z_relativo_cone_cm;distancia_centro_cone_m;distancia_centro_cone_cm;folga_borda_interna_ate_base_cone_cm;descricao
+P00;0,0000;0,00;1,0000;100,00;0,0000;0,00;-5,0000;-500,00;5,0000;500,00;469,00;Início da faixa (sobre a linha de largada)
+P01;0,0000;0,00;2,1000;210,00;1,1000;110,00;-3,9000;-390,00;3,9000;390,00;359,00;Meio da haste reta
+P02;0,0000;0,00;3,5920;359,20;2,5920;259,20;-2,4080;-240,80;2,4080;240,80;209,80;Entroncamento do laço (início da abertura)
+P03;0,4730;47,30;4,2370;423,70;3,2370;323,70;-1,7630;-176,30;1,8253;182,53;151,53;Saída direita do entroncamento
+P04;0,9460;94,60;4,7960;479,60;3,7960;379,60;-1,2040;-120,40;1,5312;153,12;122,12;Aproximação direita ao cone
+P05;1,2470;124,70;5,4410;544,10;4,4410;444,10;-0,5590;-55,90;1,3666;136,66;105,66;Entrada lateral direita (perto da menor distância ao cone)
+P06;1,3330;133,30;6,1720;617,20;5,1720;517,20;0,1720;17,20;1,3441;134,41;103,41;Largura máxima direita do laço
+P07;1,2212;122,12;6,9030;690,30;5,9030;590,30;0,9030;90,30;1,5188;151,88;120,88;Saída lateral direita (após o cone)
+P08;0,8600;86,00;7,4620;746,20;6,4620;646,20;1,4620;146,20;1,6962;169,62;138,62;Curva superior direita
+P09;0,3010;30,10;7,7200;772,00;6,7200;672,00;1,7200;172,00;1,7461;174,61;143,61;Aproximação ao topo (direita)
+P10;0,0000;0,00;7,7630;776,30;6,7630;676,30;1,7630;176,30;1,7630;176,30;145,30;Topo do laço (ponto mais distante atrás do cone)
+P11;-0,3010;-30,10;7,7200;772,00;6,7200;672,00;1,7200;172,00;1,7461;174,61;143,61;Aproximação ao topo (esquerda)
+P12;-0,8600;-86,00;7,4620;746,20;6,4620;646,20;1,4620;146,20;1,6962;169,62;138,62;Curva superior esquerda
+P13;-1,2212;-122,12;6,9030;690,30;5,9030;590,30;0,9030;90,30;1,5188;151,88;120,88;Saída lateral esquerda (após o cone)
+P14;-1,3330;-133,30;6,1720;617,20;5,1720;517,20;0,1720;17,20;1,3441;134,41;103,41;Largura máxima esquerda do laço
+P15;-1,2470;-124,70;5,4410;544,10;4,4410;444,10;-0,5590;-55,90;1,3666;136,66;105,66;Entrada lateral esquerda (perto da menor distância ao cone)
+P16;-0,9460;-94,60;4,7960;479,60;3,7960;379,60;-1,2040;-120,40;1,5312;153,12;122,12;Aproximação esquerda ao cone
+P17;-0,4730;-47,30;4,2370;423,70;3,2370;323,70;-1,7630;-176,30;1,8253;182,53;151,53;Entrada esquerda no entroncamento
+P18;0,0000;0,00;3,5920;359,20;2,5920;259,20;-2,4080;-240,80;2,4080;240,80;209,80;Retorno ao entroncamento (fecha o laço)
