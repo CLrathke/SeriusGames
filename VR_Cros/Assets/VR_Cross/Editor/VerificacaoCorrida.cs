@@ -10,7 +10,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-/// <summary>Validacoes numericas e simulacao da corrida com 2 passagens pela faixa (sem menu).</summary>
+/// <summary>Validacoes numericas e simulacao da corrida (uma volta completa pela faixa).</summary>
 public static class VerificacaoCorrida
 {
     const string Cena = "Assets/VR_Cross/Scenes/Cena_Corredor.unity";

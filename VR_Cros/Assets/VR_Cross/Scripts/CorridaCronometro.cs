@@ -6,17 +6,16 @@ using TMPro;
 using UnityEngine;
 
 /// <summary>
-/// Cronômetro da corrida até o cone.
+/// Cronômetro da volta completa na faixa guia contínua.
 ///
-/// Fluxo: nao ha menu -- o jogo ja comeca ativo ao abrir a cena. A 1a passagem
-/// da cadeira pela faixa branca (de tras para frente) e silenciosa e apenas
-/// prepara a tentativa. A 2a passagem para frente comeca o cronometro (som
-/// leve unico). Ao chegar ao cone o tempo para e e salvo em PlayerPrefs + JSON
-/// em persistentDataPath. O tempo so aparece na tela DEPOIS de concluido, para
-/// nao atrapalhar a imersao.
+/// Fluxo: nao ha menu -- o jogo ja comeca ativo ao abrir a cena. Cruzar a faixa
+/// branca para frente inicia a contagem; seguir a faixa contínua, contornar o
+/// cone e voltar a cruzar a faixa encerra a tentativa. O tempo e a métrica de
+/// controle (centralização entre as rodas) são salvos em PlayerPrefs + JSON em
+/// persistentDataPath. O resultado só aparece depois de concluir.
 ///
 /// Nao cria controles, maos, joysticks ou locomocao: apenas le a posicao da
-/// cadeira que ja existe (rig do DirectLocomotion).
+/// cadeira que ja existe (rig do DirectLocomotion) e das duas rodas traseiras.
 /// </summary>
 public class CorridaCronometro : MonoBehaviour
 {
@@ -39,6 +38,10 @@ public class CorridaCronometro : MonoBehaviour
     [Tooltip("Mantido por compatibilidade; o resultado fica visivel ate a proxima contagem.")]
     public float segundosVisiveis = 8f;
 
+    [Header("Métrica de controle (opcional)")]
+    [Tooltip("Avalia se a faixa permanece igualmente entre as duas rodas traseiras.")]
+    public AvaliadorControleFaixa avaliadorControle;
+
     const string ChavePadrao = "VR_Cros_Corrida_Tempos";
 
     enum Estado { AguardandoFaixa, Correndo, Concluido }
@@ -53,6 +56,12 @@ public class CorridaCronometro : MonoBehaviour
     {
         public string data;
         public float segundos;
+        // Campos novos; registros antigos continuam legíveis (default 0).
+        public float controle;
+        public float desvioMedioCm;
+        public float equilibrioRodasCm;
+        public float desvioMaximoCm;
+        public float folgaMinimaCm;
     }
     [Serializable] class ListaRegistros
     {
@@ -71,6 +80,8 @@ public class CorridaCronometro : MonoBehaviour
             var p = GameObject.Find("Traffic_Cone");
             if (p != null) cone = p.transform;
         }
+        if (avaliadorControle == null)
+            avaliadorControle = FindAnyObjectByType<AvaliadorControleFaixa>();
         // Sem menu: o jogo entra em modo de espera pela faixa ao abrir a cena.
         if (resultado != null) resultado.SetActive(false);
 
@@ -103,6 +114,9 @@ public class CorridaCronometro : MonoBehaviour
         inicioCorrida = Time.unscaledTime;
         passagensAtuais = 0;
         estado = Estado.Correndo;
+        if (avaliadorControle == null)
+            avaliadorControle = FindAnyObjectByType<AvaliadorControleFaixa>();
+        avaliadorControle?.IniciarAmostragem();
         // Sinal Sonoro leve: so no inicio da contagem, nada durante a corrida.
         if (somInicio != null && somInicio.clip != null)
             somInicio.PlayOneShot(somInicio.clip, 0.30f);
@@ -117,13 +131,20 @@ public class CorridaCronometro : MonoBehaviour
         tempoAtual = Time.unscaledTime - inicioCorrida;
         estado = Estado.Concluido;
         passagensAtuais = 0;
-        SalvarTempo(tempoAtual);
+        if (avaliadorControle != null)
+            avaliadorControle.ConcluirAmostragem();
+        SalvarTempo(tempoAtual, avaliadorControle);
 
         // O tempo so aparece agora, depois da tentativa terminar, e fica
-        // visivel ate a proxima contagem (2a passagem) para o usuario poder
-        // voltar ao ponto de partida e ainda ver o resultado.
+        // visivel ate a proxima contagem comecar, para o usuario poder voltar
+        // ao ponto de partida e ainda ver o resultado e o controle.
         if (textoResultado != null)
-            textoResultado.text = "Tempo: " + tempoAtual.ToString("F2", CultureInfo.InvariantCulture) + " s";
+        {
+            string texto = "Tempo: " + tempoAtual.ToString("F2", CultureInfo.InvariantCulture) + " s";
+            if (avaliadorControle != null && avaliadorControle.TemDados)
+                texto += "\n" + avaliadorControle.ResumoCurto();
+            textoResultado.text = texto;
+        }
         if (resultado != null)
             resultado.SetActive(true);
     }
@@ -175,14 +196,24 @@ public class CorridaCronometro : MonoBehaviour
     static string CaminhoArquivo() =>
         Path.Combine(Application.persistentDataPath, "VR_Cros", "tempos_corrida.json");
 
-    static void SalvarTempo(float segundos)
+    static void SalvarTempo(float segundos, AvaliadorControleFaixa avaliador)
     {
         var lista = CarregarRegistros();
-        lista.registros.Add(new Registro
+        var registro = new Registro
         {
             data = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
             segundos = segundos
-        });
+        };
+        if (avaliador != null && avaliador.TemDados)
+        {
+            registro.controle = avaliador.pontuacao;
+            registro.desvioMedioCm = avaliador.desvioMedio * 100f;
+            registro.equilibrioRodasCm = avaliador.equilibrioMedio * 100f;
+            registro.desvioMaximoCm = avaliador.desvioMaximo * 100f;
+            registro.folgaMinimaCm = avaliador.folgaMinimaBorda * 100f;
+        }
+        lista.registros.Add(registro);
+
         string json = JsonUtility.ToJson(lista, true);
         PlayerPrefs.SetString(ChavePadrao, json);
         PlayerPrefs.Save();
@@ -191,7 +222,9 @@ public class CorridaCronometro : MonoBehaviour
             string arquivo = CaminhoArquivo();
             Directory.CreateDirectory(Path.GetDirectoryName(arquivo));
             File.WriteAllText(arquivo, json);
-            Debug.Log("[CORRIDA] tempo " + segundos.ToString("F2") + " s salvo em " + arquivo);
+            string extra = avaliador != null && avaliador.TemDados
+                ? " | " + avaliador.ResumoDetalhado() : "";
+            Debug.Log("[CORRIDA] tempo " + segundos.ToString("F2") + " s" + extra + " salvo em " + arquivo);
         }
         catch (Exception e) { Debug.LogWarning("[CORRIDA] gravacao do arquivo: " + e.Message); }
     }

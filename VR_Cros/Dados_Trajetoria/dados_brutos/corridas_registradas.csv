@@ -1,0 +1,9 @@
+n;data;tempo_s;pontuacao_controle;desvio_medio_cm;equilibrio_rodas_cm;desvio_maximo_cm;folga_minima_cm;distancia_m;velocidade_media_m_s;velocidade_media_km_h;ritmo_min_por_km;layout_provavel;observacao
+1;2026-11-29 21:46:33;6,886593;;;;;;;;;;anterior (rota menor);"tempo anterior à faixa contínua; distância não comparável"
+2;2026-11-30 08:15:27;8,145576;;;;;;;;;;anterior (rota menor);"tempo anterior à faixa contínua; distância não comparável"
+3;2026-11-30 08:33:38;7,351688;;;;;;;;;;anterior (rota menor);"tempo anterior à faixa contínua; distância não comparável"
+4;2026-12-01 16:42:50;14,262299;;;;;;15,858;1,1119;4,003;14,990;atual (pirulito);
+5;2026-12-01 16:43:15;14,249962;;;;;;15,858;1,1128;4,006;14,977;atual (pirulito);
+6;2026-12-01 16:43:43;14,203133;;;;;;15,858;1,1165;4,019;14,928;atual (pirulito);
+7;2026-12-01 17:04:52;18,522316;;;;;;15,858;0,8561;3,082;19,467;atual (pirulito);
+8;2026-12-02 14:35:05;29,091309;0,01;26,16;40,21;64,43;-6,99;15,858;0,5451;1,962;30,576;atual (pirulito);

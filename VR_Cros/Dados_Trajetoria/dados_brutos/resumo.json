@@ -1,0 +1,101 @@
+{
+  "gerado_em": "2026-12-02 14:46:07",
+  "fonte": {
+    "geometria": "FaixaGuiaSetup/FaixaGuiaController (Cena_Corredor)",
+    "tempos_reais": "/Users/christianlang/Library/Preferences/unity.DefaultCompany.VR_Cros.plist",
+    "volta_referencia": "simulada a partir da geometria (perfil de velocidade)"
+  },
+  "faixa": {
+    "comprimento_total_m": 13.262786301089003,
+    "comprimento_haste_m": 2.5948405637970002,
+    "comprimento_laco_m": 10.667945737292003,
+    "comprimento_percurso_ida_volta_m": 15.857626864886004,
+    "largura_m": 0.14,
+    "altura_m": 0.006,
+    "area_pintada_aprox_m2": 1.8567900821524606,
+    "amostras": 361,
+    "bbox_x_m": [
+      -1.333418175,
+      1.3334181750000005
+    ],
+    "bbox_z_m": [
+      1.0,
+      7.763344
+    ],
+    "cone_m": [
+      0.0,
+      0.0,
+      6.0
+    ],
+    "raio_base_cone_m": 0.24,
+    "distancia_min_cone_m": 1.3289533086989895,
+    "distancia_min_cone_s_m": 5.336145571271935,
+    "distancia_max_cone_m": 5.0,
+    "raio_laco_m": {
+      "min": 1.3289533086989895,
+      "max": 2.408,
+      "medio": 1.633691309389994
+    },
+    "giro_total_graus": 342.354104444503,
+    "giro_laco_graus": 324.4510210053041,
+    "curvatura_maxima_1_por_m": 1.8893593031132678,
+    "raio_minimo_curvatura_m": 0.5292799513317609
+  },
+  "rodas": {
+    "bitola_traseira_m": 0.55,
+    "folga_ideal_centro_roda_borda_m": 0.20500000000000002,
+    "desvio_ideal_m": 0.0,
+    "equilibrio_ideal_m": 0.0,
+    "pontuacao_ideal": 100
+  },
+  "volta_referencia": {
+    "tempo_total_s": 13.798016854517087,
+    "distancia_total_m": 15.857626864886,
+    "velocidade_media_m_s": 1.1492685530163456,
+    "velocidade_media_km_h": 4.137366790858844,
+    "velocidade_maxima_m_s": 1.8,
+    "aceleracao_maxima_m_s2": 0.8500000000000298,
+    "desaceleracao_maxima_m_s2": -1.400000000000034,
+    "jerk_rms_m_s3": 5.070496673282328,
+    "jerk_p95_m_s3": 9.000000000000032,
+    "jerk_maximo_abs_m_s3": 9.000000000000199,
+    "yaw_rate_rms_graus_s": 32.655671131356826,
+    "yaw_rate_p95_graus_s": 62.92892239779173,
+    "yaw_rate_maximo_graus_s": 70.47522726115314,
+    "correcoes_direcao": 7,
+    "correcoes_por_metro": 0.44142796773080223,
+    "tempo_em_movimento_s": 13.6,
+    "tempo_baixa_velocidade_s": 0.5833333333333334,
+    "tempos_fase_s": {
+      "Haste (ida)": 2.6,
+      "Laço": 8.55,
+      "Haste (volta)": 2.6480168545170866
+    },
+    "perfil_velocidade": {
+      "v_max_m_s": 1.8,
+      "v_min_m_s": 0.5,
+      "aceleracao_m_s2": 0.85,
+      "freio_m_s2": 1.4,
+      "aceleracao_lateral_m_s2": 1.15,
+      "taxa_amostragem_hz": 60.0
+    },
+    "pontuacao": 100
+  },
+  "corridas_reais": {
+    "total_registros": 8,
+    "registros_layout_atual": {
+      "n": 5,
+      "media_s": 18.06580352783203,
+      "mediana_s": 14.262298583984375,
+      "min_s": 14.203132629394531,
+      "max_s": 29.09130859375,
+      "desvio_padrao_s": 5.75704246278145
+    },
+    "obs": "O jogo grava apenas o tempo final de cada tentativa; não há telemetria por amostra."
+  },
+  "limitacoes": [
+    "Os CSVs de geometria e a volta de referência são calculados a partir da cena, não de uma corrida real.",
+    "Os tempos reais têm só o valor final; não existe registro de posição/velocidade por frame.",
+    "Corridas abaixo de 10 s são anteriores à faixa contínua e não são comparáveis ao percurso de 15.86 m."
+  ]
+}

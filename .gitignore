@@ -52,3 +52,5 @@ Thumbs.db
 Backups/
 .backup-*/
 .removed-*/
+.venv/
+__pycache__/

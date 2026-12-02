@@ -1,6 +1,6 @@
 # Histórico de alterações — VR_Cros
 
-Registro atualizado em 30/11/2026. **Nenhum commit/push foi feito.**
+Registro atualizado em 02/12/2026.
 
 ## Estado atual (resumo)
 
@@ -17,7 +17,48 @@ Registro atualizado em 30/11/2026. **Nenhum commit/push foi feito.**
 - Sem `FootstepController`, sem bob vertical, 1 `AudioSource` da cadeira ativa.
 - Física da cadeira: `v_esq = v − ω·L/2`, `v_dir = v + ω·L/2`, `bodyRadius = 0,70`.
 - Movimento: **somente frente/trás**; eixo X do stick e teclas A/D não deslocam. Giro da cadeira continua pelo olhar (`CadeiraC400Controller.girarComOlhar=true`).
-- **Corrida até o cone:** cone em `(0, 0, 6,00)` (centralizado, exatos 6 m da cadeira), faixa branca em `z=1,00` (1 m à frente, visível olhando levemente para baixo), **sem menu** — o jogo começa ativo. A 1ª passagem pela faixa é silenciosa; o tempo começa na **2ª passagem para frente**. Beep leve apenas nesse início real; tempo só aparece depois de chegar e fica visível até a próxima contagem; tempos salvos em PlayerPrefs + JSON.
+- **Corrida até o cone:** cone em `(0, 0, 6,00)` (centralizado, exatos 6 m da cadeira), faixa branca em `z=1,00` (1 m à frente, visível olhando levemente para baixo), **sem menu** — o jogo começa ativo. **A 1ª passagem para frente inicia a contagem**; a passagem de volta completa encerra e salva. Beep leve apenas no início; tempo e controle só aparecem depois de concluir; registros salvos em PlayerPrefs + JSON.
+- **Faixa guia contínua:** percurso amarelo em “pirulito” de `13,26 m` de linha pintada (`15,86 m` ida+volta, largura `0,14 m`) que sai de `z=1,00`, contorna o cone com raio de `1,33 m` (folga livre de borda `1,02 m`) e volta ao mesmo ponto. Sem colisor; malha única e material `Faixa_Guia_Continua`.
+- **Métrica de controle:** ponto médio das rodas traseiras escolhe o ramo e ambas são medidas contra a mesma tangente. Nota 0–100 = desvio do centro (60%) + equilíbrio entre rodas (30%) + pior folga de borda (10%). Persistida junto do tempo.
+- **Dados exportados:** `Dados_Trajetoria/` com 6 CSVs brutos, `resumo.json`, 6 figuras e `README.md` próprio; gerado por `Tools/gerar_dados_trajetoria.py` (com cópia em `~/Desktop/Dados_Trajetoria_VR_Cros/`).
+- **Cena limpa:** uma única instância de `Corredor`, uma folha branca, um interfone e um `Game_Resultado` (antes havia `Corredor (1)` e 11 painéis duplicados).
+
+---
+
+## 02/12 — aproximação da faixa ao cone (`1,55 m → 1,33 m`) e regeneração dos dados
+
+- **Laço aproximado em 14% (fator `0,86` em torno do cone):** `FaixaGuiaSetup` passou a usar `RaioLaco = 1,33 m`, aproximando a menor distância centro-cone de `1,545 m` para **`1,329 m`** (~`22 cm` mais perto) e mantendo **`1,019 m`** de folga livre entre a borda da faixa e a base do cone (`0,24 m`). Entroncamento em `z=3,592 m`; topo do laço em `z=7,763 m`; maior `|x|=1,333 m`.
+- **Novas medidas:** linha pintada `13,262786 m` (`haste 2,594841 m` + `laço 10,667946 m`), percurso dirigido ida+volta **`15,857627 m`**, 361 amostras. Malha única `FaixaGuiaContinua.asset` e `Cena_Corredor.unity` atualizadas e validadas em batchmode (`RodadaCorrida.Run` 100% OK, `exit=0`).
+- **Dados e figuras regenerados:** `Dados_Trajetoria/` e `~/Desktop/Dados_Trajetoria_VR_Cros/` atualizados com as novas medidas e a 8ª corrida registrada.
+
+---
+
+## 02/12 — exportação de dados da trajetória (CSV + figuras)
+
+- **Pasta `Dados_Trajetoria/`:** criada na raiz do projeto com `dados_brutos/` (6 CSVs + `resumo.json`), `figuras/` (6 PNGs) e um `README.md` próprio. CSVs com separador `;` e vírgula decimal, para abrir direto no Excel em português.
+- **Geometria exportada:** 361 amostras com distância acumulada, `x/z`, rumo, curvatura, raio, distância ao cone, seção e bordas esquerda/direita; 18 trechos com comprimentos; resumo com `14,600008 m` de linha pintada, haste `2,204874 m`, laço `12,395134 m` e percurso ida+volta `16,804881 m`. Menor distância ao cone `1,545295 m`; raio do laço `1,545–2,800 m` (médio `1,901 m`); giro absoluto total `337,1°` (laço `311,6°`).
+- **Tempos reais:** `corridas_registradas.csv` lê o `PlayerPrefs` e traz as 7 tentativas. As 4 do layout atual têm mediana `14,26 s` e melhor `14,20 s`; as 3 anteriores (6,9–8,1 s) ficam marcadas como rota antiga e não comparáveis.
+- **Volta de referência:** `volta_referencia.csv` a 60 Hz (838 linhas) simulada a partir da geometria, com tempo, posição, velocidade, aceleração, rumo, curvatura, desvio, deslocamento das rodas, folgas e fase. Perfil: `vmax=1,80 m/s`, `vmin=0,50`, aceleração `0,85`, freio `1,40`, lateral `1,15`; tempo `13,945 s`.
+- **Figuras:** planta com cone/limite/partida/entroncamento/paredes; rumo e curvatura; distância ao cone; velocidade/aceleração/distância vs tempo; tempos reais vs referência; seção transversal das rodas.
+- **Gerador:** `Tools/gerar_dados_trajetoria.py` (idempotente), com venv `Tools/.venv` contendo `matplotlib` e `numpy`. Nenhuma alteração de cena ou de código Unity; nenhum commit/push.
+- **Limitação registrada:** o jogo ainda grava só o tempo final; não há telemetria real por frame. A volta de referência é simulada e está rotulada como tal.
+
+---
+
+## 02/12 — faixa guia contínua e métrica de controle pelas rodas
+
+- **Traçado “pirulito”:** `FaixaGuiaController` gera um caminho contínuo que começa em `(0, 1,00)`, sobe pelo centro do corredor, contorna o cone e retorna pelo mesmo trecho. Pontos de controle em malha Catmull-Rom com 20 amostras por trecho: `14,60 m` de percurso, `361` amostras e malha única assada em `Assets/VR_Cross/Meshes/FaixaGuiaContinua.asset`.
+- **Dimensões:** largura `0,14 m` (cabe entre as rodas traseiras, cuja bitola é `0,55 m`), altura `0,006 m`, rente ao piso. Raio do laço `1,55 m`; a menor distância do centro da linha ao centro do cone é `1,55 m`, com raio do cone `0,24 m` e folga livre de borda de `1,24 m`. O maior `|x|` é `1,55 m`, longe das paredes em `x=±3,05`.
+- **Renderização sem física:** mesh filter/renderer únicos, material URP `Faixa_Guia_Continua.mat` (amarelo quente com emissão suave), sem colisor, sem sombra e sem receber sombras. O setup reutiliza a faixa existente e apaga colisores antigos.
+- **Métrica (`AvaliadorControleFaixa`):** a cada `LateUpdate`, o ponto médio das rodas traseiras `rodaTraseiraEsq`/`rodaTraseiraDir` projeta-se na faixa e escolhe o ramo mais próximo. As duas rodas são então medidas contra a **mesma tangente**. São acumulados: desvio do centro, equilíbrio entre rodas, desvio máximo e pior folga de borda.
+- **Nota 0–100:** `60%` desvio médio (tolerância `0,20 m`), `30%` equilíbrio médio (tolerância `0,12 m`) e `10%` pior folga de borda. Faixa centrada entre as rodas = `100%`; desvio de `5 cm` com equilíbrio de `10 cm` resulta em `60%` na validação.
+- **Integração com o cronômetro:** `CorridaCronometro` inicia a amostragem ao cruzar a faixa para frente e fecha ao retornar. O painel de resultado mostra tempo + controle/desvio/equilíbrio; o JSON ganhou `controle`, `desvioMedioCm`, `equilibrioRodasCm`, `desvioMaximoCm` e `folgaMinimaCm`. Registros antigos continuam legíveis (campos novos default `0`).
+- **Regra do cronômetro simplificada:** `passagensParaIniciar = 1`. A **1ª passagem para frente** inicia a contagem e a passagem de volta encerra/salva. A regra anterior de 2ª passagem foi substituída.
+- **Limpeza da cena:** removida a instância duplicada `Corredor (1)` e 10 dos 11 painéis `Game_Resultado` acumulados. Novo `LimpezaDuplicadosCena` mantém a instância `Corredor`, prefere a folha/interfone vindos do prefab e religa o painel/texto ao cronômetro. `CorridaSetup` passou a localizar canvases inativos e reutilizar `Fundo`/`Tempo` em vez de recriar.
+- **Restauração da cena:** o batchmode pode deixar o `LastSceneManagerSetup` vazio, fazendo o Editor abrir sem cena (Hierarchy vazia). O novo `AbrirCenaPrincipal` detecta esse estado na abertura e carrega `Cena_Corredor` automaticamente, uma vez por sessão e sem descartar cena suja.
+- **Validação final (`Logs/rodada_faixa_controle.log`):** `exit=0`, sem `error CS`, `Exception`, `NullReference` ou `MissingReference`. `verificacao_faixa_controle.log`, `verificacao_corrida.log` e `verificacao_parede_interfone.log` com `[VERIFICACAO] 100% OK`; `VerificacaoFinal99` sem falhas. A limpeza reportou `17` duplicados removidos na 1ª execução e `0` na rodada seguinte.
+- Novos arquivos: `Assets/VR_Cross/Scripts/FaixaGuiaController.cs`, `Assets/VR_Cross/Scripts/AvaliadorControleFaixa.cs`, `Assets/VR_Cross/Editor/FaixaGuiaSetup.cs`, `Assets/VR_Cross/Editor/VerificacaoFaixaControle.cs`, `Assets/VR_Cross/Editor/LimpezaDuplicadosCena.cs`, `Assets/VR_Cross/Materials/Faixa_Guia_Continua.mat` e `Assets/VR_Cross/Meshes/FaixaGuiaContinua.asset`.
+- Editados: `Assets/VR_Cross/Scripts/CorridaCronometro.cs`, `Assets/VR_Cross/Editor/CorridaSetup.cs`, `Assets/VR_Cross/Editor/RodadaCorrida.cs`, `Assets/VR_Cross/Scenes/Cena_Corredor.unity`, `README.md`, `INSTRUCOES.md` e este histórico. Nenhum commit/push.
 
 ---
 

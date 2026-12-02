@@ -1,0 +1,36 @@
+metrica;valor;unidade;escopo;descricao
+tempo_total;13,798017;s;referência;Tempo da volta de referência
+distancia_percorrida;15,857627;m;referência;Percurso dirigido (ida + laço + volta)
+velocidade_media;1,149269;m/s;referência;Distância ÷ tempo
+velocidade_media_km_h;4,137367;km/h;referência;Distância ÷ tempo
+velocidade_maxima;1,800000;m/s;referência;Maior velocidade do perfil
+aceleracao_maxima;0,850000;m/s²;referência;Maior aceleração positiva
+desaceleracao_maxima;1,400000;m/s²;referência;Maior desaceleração
+jerk_rms;5,070497;m/s³;referência;RMS do jerk, fora das transições de fase
+jerk_p95;9,000000;m/s³;referência;Percentil 95 do jerk, fora das transições
+jerk_maximo_abs;9,000000;m/s³;referência;Pico de jerk fora das transições
+yaw_rate_rms;32,655671;graus/s;referência;RMS da taxa de guinada, fora das transições
+yaw_rate_p95;62,928922;graus/s;referência;Percentil 95 da taxa de guinada
+yaw_rate_maximo;70,475227;graus/s;referência;Pico da taxa de guinada fora das transições
+correcoes_direcao;7,000000;unidades;referência;Trocas de sinal da guinada acima de 2°/s, fora das transições
+correcoes_por_metro;0,441428;1/m;referência;Correções de direção por metro
+tempo_haste_ida;2,600000;s;referência;Tempo da haste de ida
+tempo_laco;8,550000;s;referência;Tempo dentro do laço
+tempo_haste_volta;2,648017;s;referência;Tempo da haste de volta
+tempo_em_movimento;13,600000;s;referência;Tempo com velocidade acima de 0,1 m/s
+tempo_baixa_velocidade;0,583333;s;referência;Tempo com velocidade abaixo de 0,3 m/s
+desvio_medio;0,000000;cm;referência;Desvio lateral médio do centro (ideal)
+desvio_rms;0,000000;cm;referência;RMS do desvio lateral (ideal)
+desvio_maximo;0,000000;cm;referência;Maior desvio lateral (ideal)
+equilibrio_medio_rodas;0,000000;cm;referência;Diferença média entre as rodas (ideal)
+equilibrio_maximo_rodas;0,000000;cm;referência;Maior diferença entre as rodas (ideal)
+folga_minima_borda;20,500000;cm;referência;Folga de cada roda até a borda (ideal)
+percentual_tempo_na_faixa;100,000000;%;referência;Tempo com o centro dentro da faixa
+eficiencia_percurso;1,195648;adimensional;geometria;Percurso dirigido ÷ linha pintada
+pontuacao_controle;100,000000;pontos;referência;Nota da métrica de controle (ideal)
+corridas_layout_atual_n;5,000000;corridas;corridas reais (layout atual);Tentativas comparáveis
+corridas_layout_atual_media;18,065804;s;corridas reais (layout atual);Tempo médio
+corridas_layout_atual_mediana;14,262299;s;corridas reais (layout atual);Tempo mediano
+corridas_layout_atual_melhor;14,203133;s;corridas reais (layout atual);Menor tempo
+corridas_layout_atual_pior;29,091309;s;corridas reais (layout atual);Maior tempo
+corridas_layout_atual_desvio_padrao;5,757042;s;corridas reais (layout atual);Desvio-padrão dos tempos

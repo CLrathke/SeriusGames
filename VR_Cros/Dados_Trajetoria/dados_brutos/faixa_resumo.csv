@@ -1,0 +1,32 @@
+metrica;valor;unidade;descricao
+comprimento_total_linha;13,262786;m;Centro da faixa pintada, do início ao fim do laço
+comprimento_haste;2,594841;m;Trecho reto do início até o entroncamento
+comprimento_laco;10,667946;m;Laço em volta do cone
+comprimento_percurso_ida_volta;15,857627;m;Haste ida + laço + haste volta (caminho dirigido)
+largura_faixa;0,140000;m;Largura da fita
+area_pintada_aprox;1,856790;m2;Comprimento x largura
+altura_faixa;0,006000;m;Altura da fita acima do piso
+num_amostras;361;amostras;Pontos do caminho suavizado
+espacamento_medio;0,036841;m;Distância média entre amostras
+bbox_x_min;-1,333418;m;Menor x do centro da faixa
+bbox_x_max;1,333418;m;Maior x do centro da faixa
+bbox_z_min;1,000000;m;Menor z do centro da faixa
+bbox_z_max;7,763344;m;Maior z do centro da faixa
+cone_x;0,000000;m;Centro do cone
+cone_z;6,000000;m;Centro do cone
+distancia_min_cone;1,328953;m;Menor distância do centro da faixa ao centro do cone
+distancia_min_cone_s;5,336146;m;Distância ao longo da faixa no ponto mais próximo
+distancia_max_cone;5,000000;m;Maior distância ao centro do cone
+raio_laco_min;1,328953;m;Menor raio medido a partir do centro do cone
+raio_laco_max;2,408000;m;Maior raio medido a partir do centro do cone
+raio_laco_medio;1,633691;m;Raio médio do laço
+giro_total;342,354104;graus;Soma das mudanças absolutas de rumo
+giro_laco;324,451021;graus;Soma das mudanças absolutas de rumo no laço
+curvatura_maxima;1,889359;1/m;Pico de curvatura (inclui entroncamentos)
+raio_minimo_curvatura;0,529280;m;Raio no pico de curvatura
+bitola_traseira;0,550000;m;Distância entre as rodas traseiras
+folga_ideal_roda_borda;0,205000;m;Centro da roda até a borda, com a faixa centrada
+pontuacao_ideal;100;pontos;Nota com a faixa exatamente entre as rodas
+tempo_referencia;13,798017;s;Volta de referência simulada
+velocidade_media_referencia;1,149269;m/s;Volta de referência simulada
+velocidade_maxima_referencia;1,800000;m/s;Volta de referência simulada

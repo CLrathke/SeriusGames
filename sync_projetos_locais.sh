@@ -15,10 +15,10 @@ if [[ -d "$REPO/Shared" ]]; then
   fi
 fi
 
-# Espelha os projetos, preservando Library/, Logs/ e UserSettings/ locais.
+# Espelha os projetos, preservando Library/, Logs/, Temp/, .venv/ e UserSettings/ locais.
 if [[ -d "$VR_SRC" && -d "$VR_DST" ]]; then
   rsync -a --delete \
-    --exclude='Library/' --exclude='Logs/' --exclude='UserSettings/' --exclude='.DS_Store' \
+    --exclude='Library/' --exclude='Logs/' --exclude='Temp/' --exclude='UserSettings/' --exclude='.venv/' --exclude='.DS_Store' \
     "$VR_SRC/" "$VR_DST/"
 fi
 

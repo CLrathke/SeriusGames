@@ -14,11 +14,12 @@ using UnityEngine.UI;
 ///  - cone centralizado (x=0) a 6,00 m da cadeira, com material URP Lit e as
 ///    texturas do proprio pacote StylizedTrafficCone;
 ///  - faixa branca no piso em z=1,00 (1 m a frente da cadeira, visivel);
+///  - faixa guia contínua amarela, em laço ao redor do cone, sem colisor;
 ///  - sem menu: o jogo ja comeca ativo ao abrir a cena;
 ///  - audio de aviso leve no inicio da contagem;
-///  - CorridaCronometro: a 1ª passagem para frente e silenciosa; a 2ª passagem
-///    inicia o tempo, o cone encerra e salva em PlayerPrefs + JSON;
-///  - o tempo so aparece na tela depois de concluido.
+///  - CorridaCronometro: cruzar a faixa para frente inicia; voltar a cruzar
+///    encerra a volta completa e salva tempo + controle em PlayerPrefs + JSON;
+///  - o tempo e o controle só aparecem depois de concluido.
 /// Nao mexe em controles, maos, joysticks, locomocao, NPC ou camera.
 /// </summary>
 public static class CorridaSetup
@@ -42,7 +43,7 @@ public static class CorridaSetup
         EditorSceneManager.MarkSceneDirty(cena);
         EditorSceneManager.SaveScene(cena);
         AssetDatabase.SaveAssets();
-        Debug.Log("[CORRIDA] cone a 6 m, faixa a 1 m e cronometro na 2ª passagem aplicados (sem menu)");
+        Debug.Log("[CORRIDA] cone a 6 m, faixa a 1 m e cronometro na 1ª passagem aplicados (sem menu)");
     }
 
     public static void Aplicar(Scene cena)
@@ -70,12 +71,15 @@ public static class CorridaSetup
         cronometro.cadeira = rig != null ? rig.transform : null;
         cronometro.cone = cone;
         cronometro.zFaixa = ZFaixa;
-        cronometro.passagensParaIniciar = 2;
+        cronometro.passagensParaIniciar = 1;
         cronometro.raioChegada = 1.0f;
         cronometro.somInicio = cronometro.GetComponent<AudioSource>();
         cronometro.resultado = resultado;
         cronometro.textoResultado = texto;
         EditorUtility.SetDirty(cronometro);
+
+        // Faixa guia contínua + métrica de controle (idempotente).
+        FaixaGuiaSetup.Aplicar(cena);
 
         Debug.Log("[CORRIDA] cone=" + cone.position.ToString("F2") +
                   " faixa=" + faixa.transform.position.ToString("F2") +
@@ -248,9 +252,10 @@ public static class CorridaSetup
 
     static GameObject Resultado()
     {
-        var canvas = CanvasObject("Game_Resultado", new Vector3(0f, 1.58f, 1.10f), 900f, 200f);
+        // Painel maior para acomodar tempo + controle + desvio/equilíbrio.
+        var canvas = CanvasObject("Game_Resultado", new Vector3(0f, 1.58f, 1.10f), 1200f, 260f);
         Fundo(canvas.transform, new Color(0.04f, 0.04f, 0.05f, 0.80f));
-        Txt(canvas.transform, "Tempo", "", 54, new Vector2(0f, 0f), new Vector2(840f, 150f));
+        Txt(canvas.transform, "Tempo", "", 46, new Vector2(0f, 0f), new Vector2(1120f, 220f));
         canvas.SetActive(false);
         EditorUtility.SetDirty(canvas);
         return canvas;
@@ -258,7 +263,10 @@ public static class CorridaSetup
 
     static GameObject CanvasObject(string nome, Vector3 pos, float largura, float altura)
     {
-        var go = GameObject.Find(nome);
+        // O painel fica inativo entre tentativas. GameObject.Find ignora objetos
+        // inativos, entao usamos uma busca que inclui inativos para nao criar um
+        // canvas novo a cada rodada.
+        var go = EncontrarInclusivo(nome);
         if (go == null)
             go = new GameObject(nome, typeof(RectTransform), typeof(Canvas),
                                 typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -278,8 +286,17 @@ public static class CorridaSetup
 
     static void Fundo(Transform pai, Color cor)
     {
-        var go = new GameObject("Fundo", typeof(RectTransform), typeof(Image));
-        go.transform.SetParent(pai, false);
+        var existente = pai.Find("Fundo");
+        GameObject go;
+        if (existente != null)
+        {
+            go = existente.gameObject;
+        }
+        else
+        {
+            go = new GameObject("Fundo", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(pai, false);
+        }
         var r = go.GetComponent<RectTransform>();
         r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one;
         r.offsetMin = Vector2.zero; r.offsetMax = Vector2.zero;
@@ -291,12 +308,22 @@ public static class CorridaSetup
     static TextMeshProUGUI Txt(Transform pai, string nome, string texto, int tamanho,
                                Vector2 pos, Vector2 tam)
     {
-        var go = new GameObject(nome, typeof(RectTransform), typeof(TextMeshProUGUI));
-        go.transform.SetParent(pai, false);
+        var existente = pai.Find(nome);
+        GameObject go;
+        if (existente != null)
+        {
+            go = existente.gameObject;
+        }
+        else
+        {
+            go = new GameObject(nome, typeof(RectTransform), typeof(TextMeshProUGUI));
+            go.transform.SetParent(pai, false);
+        }
         var r = go.GetComponent<RectTransform>();
         r.sizeDelta = tam;
         r.anchoredPosition = pos;
         var t = go.GetComponent<TextMeshProUGUI>();
+        if (t == null) t = go.AddComponent<TextMeshProUGUI>();
         var fonte = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(Fonte);
         if (fonte != null) t.font = fonte;
         t.text = texto;
@@ -307,5 +334,15 @@ public static class CorridaSetup
         t.raycastTarget = false;
         return t;
     }
+
+    /// <summary>
+    /// Busca um objeto da cena incluindo os inativos (GameObject.Find nao acha
+    /// o painel de resultado enquanto ele esta escondido entre tentativas).
+    /// </summary>
+    static GameObject EncontrarInclusivo(string nome) =>
+        Resources.FindObjectsOfTypeAll<Transform>()
+            .Where(t => t.gameObject.scene.IsValid() && t.name == nome)
+            .Select(t => t.gameObject)
+            .FirstOrDefault();
 }
 #endif

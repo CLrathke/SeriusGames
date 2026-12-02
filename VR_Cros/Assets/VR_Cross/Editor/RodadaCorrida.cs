@@ -15,6 +15,11 @@ public static class RodadaCorrida
     [MenuItem("VR_Cross/Rodada corrida ate o cone")]
     public static void Run()
     {
+        // 0) Remove duplicados deixados por rodadas antigas (Corredor, folha,
+        //    interfone e paineis de resultado). Sem isso as verificacoes leem
+        //    a primeira copia e falham mesmo com o conteudo correto.
+        LimpezaDuplicadosCena.Run();
+
         // 1) Cone centralizado a 6 m, textura/cor URP, faixa, menu e cronometro.
         CorridaSetup.Run();
 
@@ -25,6 +30,9 @@ public static class RodadaCorrida
 
         // 3) Validacoes da corrida (inclui simulacao com backup dos tempos).
         VerificacaoCorrida.Run();
+
+        // 4) Faixa guia continua: geometria, folga do cone e metrica de controle.
+        VerificacaoFaixaControle.Run();
 
         var cena = EditorSceneManager.OpenScene(Cena);
         EditorSceneManager.MarkSceneDirty(cena);

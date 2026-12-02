@@ -20,20 +20,21 @@ Este repositório reúne os **dois projetos Unity** que estamos desenvolvendo. A
 ### Como funciona
 1. Ao abrir a cena, **o jogo já começa ativo** — não existe menu.
 2. A faixa branca fica em `z = 1,00`, bem à frente da cadeira.
-3. O cone fica em `z = 6,00`, exatamente **6 metros** de distância.
-4. A **1ª passagem** pela faixa é silenciosa: é só o "reconhecimento" do percurso.
-5. Vá voltar e cruz a faixa pela **2ª vez indo para frente**: aí começa a contagem, com um beep leve.
-6. Chegue no cone: o tempo para e é salvo.
-7. O resultado aparece **somente depois** de chegar e **fica na tela até você começar outra contagem**. Assim você consegue voltar ao ponto de partida e ainda ver o tempo.
+3. A **faixa guia amarela contínua** ("pirulito", `0,14 m` de largura, `13,26 m` de linha pintada / `15,86 m` ida+volta) sai de `z = 1,00`, contorna o cone em `z = 6,00` com raio de `1,33 m` (folga livre `1,02 m`) e retorna ao início.
+4. A **1ª passagem para frente** pela faixa branca inicia a contagem, com um beep leve.
+5. Contorne o cone mantendo a faixa amarela centrada entre as duas rodas traseiras e **cruze a faixa branca de volta**: o tempo para e é salvo junto com a nota de controle (0–100), o desvio e o equilíbrio entre as rodas.
+6. O resultado aparece **somente depois** de concluir e **fica na tela até você começar outra contagem**. Assim você consegue voltar ao ponto de partida e ainda ver o tempo e o controle.
 
 ### Coisas que já ajustamos
 - A cadeira **não sobe no cone**: ela para na horizontal e o eixo Y só muda na rampa.
 - Não adicionamos mãos, joysticks ou controles novos. Continuam apenas: `DirectLocomotion`, `CameraHeightFix`, `RampGroundFollow`, `FootstepController`, `CharacterController` e `XR Origin`.
 - Janelas: **2 na esquerda** (`z=2,30` e `z=6,30`) e **1 na direita** (`z=6,30`, ao lado da porta), com as 3 faixas divisórias internas.
-- Cronômetro: começa ao **cruzar a faixa para frente**, para ao **cruzar a faixa de volta** (volta completa). Durante a corrida aparece apenas um texto discreto ("Contando..."); o tempo só aparece ao concluir.- Os tempos reais ficam salvos fora do projeto, em `~/Library/Application Support/DefaultCompany/VR_Cros/VR_Cros/tempos_corrida.json`.
+- Cronômetro: começa na **1ª passagem para frente** e para ao **cruzar a faixa de volta** (volta completa). Durante a corrida aparece apenas um texto discreto ("Contando..."); o tempo e o controle só aparecem ao concluir.
+- Os tempos e métricas reais ficam salvos em `~/Library/Application Support/DefaultCompany/VR_Cros/VR_Cros/tempos_corrida.json`, e os dados/figuras da trajetória ficam exportados em `VR_Cros/Dados_Trajetoria/`.
 ### Onde ler mais
 - `VR_Cros/Assets/VR_Cross/INSTRUCOES.md` — regras do jogo.
 - `VR_Cros/Assets/VR_Cross/README.md` — visão geral do projeto.
+- `VR_Cros/Dados_Trajetoria/README.md` — CSVs brutos e figuras da trajetória.
 - `VR_Cros/HISTORICO_ALTERACOES.md` — tudo o que foi mudado e validado.
 
 ---
@@ -90,8 +91,8 @@ sem editar o código do jogo.
   `DirectLocomotion` pelo novo campo **Entrada Modular**.
 - Tudo vem **desligado por padrão**: se o campo estiver vazio, o jogo se
   comporta exatamente como antes.
-- Teclado/XR continuam com prioridade; o cronômetro do VR_Cros continua
-  começando na 2ª passagem.
+- Teclado/XR continuam com prioridade; o cronômetro do VR_Cros começa na
+  1ª passagem para frente e encerra ao retornar.
 
 Como configurar: `Shared/com.seriusgames.entrada/README.md`.
 
