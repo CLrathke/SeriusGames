@@ -391,7 +391,7 @@ def headset_worker(q, stop, state, args):
     cx, token, session = None, None, None
     # Janela curta para mediana da cabeça: o ACC é ruidoso e uma amostra
     # sozinha faz a visão tremer.
-    janela_cabeca = collections.deque(maxlen=10)
+    janela_cabeca = collections.deque(maxlen=15)
     # Compensação de deriva: o quaternion do Insight deriva alguns graus por
     # minuto mesmo com a cabeça parada. Sem correção, isso ultrapassa qualquer
     # zona morta e a cadeira anda sozinha.
@@ -763,6 +763,7 @@ class App:
         self.forward_atual = False
         self.cabeca = (0.0, 0.0, 0.0)
         self.last_head = None
+        self._cabeca_smooth = None
         self.candidate = None
         self.candidate_since = 0.0
         self.calibrating = False
@@ -1475,6 +1476,7 @@ class App:
         self._zona_ativa = {"yaw": False, "pitch": False}
         self._wsad = {"yaw": 0.0, "pitch": 0.0}
         self.cabeca = (0.0, 0.0, 0.0)
+        self._cabeca_smooth = None
         self.cabeca_vel = 0.0
         self.q.put(("status",
                     "Recentrando: olhe reto à frente e não mexa a cabeça.", BLUE))
@@ -1509,9 +1511,25 @@ class App:
                 elif msg[0] == "status_ping":
                     self.calib_estado["mensagem"] = "Ponte ativa."
                 elif msg[0] == "head":
-                    self.cabeca = (msg[1], msg[2], msg[3])
+                    novo = (float(msg[1]), float(msg[2]), float(msg[3]))
+                    # Filtro passa-baixa (EMA) para suavizar tremor: responde a
+                    # movimento claro e ignora ruido de alta frequencia.
+                    tau = float(getattr(self.args, "suavizacao", 0.15))
+                    agora = msg[4] if len(msg) > 4 else time.monotonic()
+                    if tau <= 0:
+                        self._cabeca_smooth = novo
+                    elif (getattr(self, "_cabeca_smooth", None) is None
+                            or self.last_head is None):
+                        self._cabeca_smooth = novo
+                    else:
+                        dt = max(1e-3, agora - self.last_head)
+                        alpha = dt / (tau + dt)
+                        self._cabeca_smooth = tuple(
+                            alpha * n + (1.0 - alpha) * s
+                            for n, s in zip(novo, self._cabeca_smooth))
+                    self.cabeca = self._cabeca_smooth
                     self.cabeca_vel = msg[5] if len(msg) > 5 else 0.0
-                    self.last_head = msg[4]
+                    self.last_head = agora
                 elif msg[0] == "calib_fase":
                     _, titulo, texto, cor = msg
                     self.calib_fase.config(text=titulo, fg=cor)
@@ -1742,6 +1760,10 @@ def main():
     ap.add_argument("--deriva-tau", type=float, default=0.0,
                     help="Constante de tempo (s) da compensação EMA de deriva. "
                          "0 = desligada (usa apenas o recentrar automático).")
+    ap.add_argument("--suavizacao", type=float, default=0.15,
+                    help="Filtro passa-baixa (EMA) sobre a orientacao da cabeca "
+                         "(segundos). Maior = mais suave/lento, menor = mais "
+                         "responsivo. 0 desliga a suavizacao.")
     ap.add_argument("--estabilidade", type=float, default=4.0,
                     help="Segundos de cabeça estável antes de recentrar o "
                          "neutro automaticamente. 0 desliga o recentrar "
