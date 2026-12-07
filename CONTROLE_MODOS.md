@@ -187,6 +187,24 @@ centro, para. Imagética (`forward`/"push") e `roll` não são usados nesse modo
 Se um eixo estiver invertido, use as caixas **Inverter eixo** da própria ponte
 (yaw/pitch/roll). A calibração da IMU continua necessária.
 
+#### Calibração no jogo (iOS/VR), sem enxergar a janela Python
+
+A ponte escuta comandos UDP em `--cmd-port` (padrão **5008**). No jogo:
+
+1. Abra o menu (`Tab` no PC ou **Start/Menu** no controle VR).
+2. Escolha **EMOTIV (3)** ou **IMU (5)**.
+3. Clique em **Calibrar IMU (cabeça)** ou tecle `C`.
+4. Siga as instruções que aparecem no próprio menu: postura neutra, virar à
+   direita/esquerda, olhar para cima/baixo e inclinar. O menu mostra a fase e o
+   tempo restante, iguais aos da janela Python.
+5. Ao terminar, a ponte salva `ExoWorld/Bridge/calibracao_imu.json` e o menu
+   mostra **CALIBRAÇÃO CONCLUÍDA**.
+
+O jogo envia o comando para `127.0.0.1` e para o broadcast da rede local. Se a
+ponte estiver em outro Mac/PC, mantenha os dois na mesma rede e libere a porta
+**5008/UDP** no firewall. Para fixar um IP, preencha `host` no componente
+`CalibradorImuRemoto` (criado automaticamente no `ControleModos_Cadeira`).
+
 Sensibilidade (valores normalizados da IMU):
 
 ```bat

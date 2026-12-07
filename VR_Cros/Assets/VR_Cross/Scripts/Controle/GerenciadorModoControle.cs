@@ -82,6 +82,17 @@ namespace VRCross.Controle
         }
 
         /// <summary>
+        /// Adaptador IMU que está recebendo dados no modo atual.
+        /// Usado pelo menu para mostrar o estado da calibração in-game.
+        /// </summary>
+        public AdaptadorImuUdp AdaptadorImuAtual()
+        {
+            if (ModoAtual == ModoControle.Emotiv) return adaptadorEmotiv;
+            if (ModoAtual == ModoControle.Imu) return adaptadorImu;
+            return null;
+        }
+
+        /// <summary>
         /// Troca o modo de controle. Chamado pelo menu ou por atalhos.
         /// </summary>
         public void DefinirModo(ModoControle modo)

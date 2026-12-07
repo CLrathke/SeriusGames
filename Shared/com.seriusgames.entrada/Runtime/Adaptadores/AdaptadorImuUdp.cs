@@ -40,6 +40,13 @@ namespace SeriusGames.Entrada
             public bool headVivo;
             public bool vivo;
             public float quality;
+            // Estado da calibração espelhado pela ponte Python.
+            public bool calibAtiva;
+            public bool calibOk;
+            public string calibFase;
+            public string calibInstrucao;
+            public string calibTempo;
+            public string calibMensagem;
         }
 
         [Header("Identidade")]
@@ -69,6 +76,52 @@ namespace SeriusGames.Entrada
         private float cabecaPitch;
         private float cabecaRoll;
         private bool temCabeca;
+        private bool calibAtivaRx;
+        private bool calibOkRx;
+        private string calibFaseRx = "";
+        private string calibInstrucaoRx = "";
+        private string calibTempoRx = "";
+        private string calibMensagemRx = "";
+
+        /// <summary>True enquanto a ponte está enviando pacotes frescos.</summary>
+        public bool Recebendo
+        {
+            get
+            {
+                lock (trava)
+                    return Time.realtimeSinceStartup - ultimoPacoteLocal <= timeout;
+            }
+        }
+
+        public bool CalibracaoAtiva
+        {
+            get { lock (trava) return calibAtivaRx; }
+        }
+
+        public bool CalibracaoOk
+        {
+            get { lock (trava) return calibOkRx; }
+        }
+
+        public string CalibracaoFase
+        {
+            get { lock (trava) return calibFaseRx ?? ""; }
+        }
+
+        public string CalibracaoInstrucao
+        {
+            get { lock (trava) return calibInstrucaoRx ?? ""; }
+        }
+
+        public string CalibracaoTempo
+        {
+            get { lock (trava) return calibTempoRx ?? ""; }
+        }
+
+        public string CalibracaoMensagem
+        {
+            get { lock (trava) return calibMensagemRx ?? ""; }
+        }
 
         void OnEnable()
         {
@@ -109,6 +162,13 @@ namespace SeriusGames.Entrada
                     cabecaPitch = cabecaOk ? Mathf.Clamp(p.pitch, -1f, 1f) : 0f;
                     cabecaRoll = cabecaOk ? Mathf.Clamp(p.roll, -1f, 1f) : 0f;
                     ultimoPacoteLocal = Time.realtimeSinceStartup;
+
+                    calibAtivaRx = p.calibAtiva;
+                    calibOkRx = p.calibOk;
+                    calibFaseRx = p.calibFase ?? "";
+                    calibInstrucaoRx = p.calibInstrucao ?? "";
+                    calibTempoRx = p.calibTempo ?? "";
+                    calibMensagemRx = p.calibMensagem ?? "";
                 }
             }
 
@@ -120,6 +180,7 @@ namespace SeriusGames.Entrada
                     giro = 0f;
                     temCabeca = false;
                     cabecaYaw = cabecaPitch = cabecaRoll = 0f;
+                    calibAtivaRx = false;
                 }
             }
         }

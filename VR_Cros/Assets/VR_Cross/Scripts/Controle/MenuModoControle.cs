@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using SeriusGames.Entrada;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -59,11 +60,18 @@ namespace VRCross.Controle
         private bool visivel;
         private int indiceAtual;
         private static Font fontePadrao;
+        private CalibradorImuRemoto calibrador;
+        private Text textoCalib;
+        private string ultimoStatusCalib;
 
         private void Awake()
         {
             if (gerenciador == null)
                 gerenciador = FindAnyObjectByType<GerenciadorModoControle>();
+
+            calibrador = GetComponent<CalibradorImuRemoto>();
+            if (calibrador == null)
+                calibrador = gameObject.AddComponent<CalibradorImuRemoto>();
 
             CriarUI();
         }
@@ -106,6 +114,7 @@ namespace VRCross.Controle
                 if (kb.digit3Key.wasPressedThisFrame) Selecionar(2);
                 if (kb.digit4Key.wasPressedThisFrame) Selecionar(3);
                 if (kb.digit5Key.wasPressedThisFrame) Selecionar(4);
+                if (visivel && kb.cKey.wasPressedThisFrame) CalibrarImu();
             }
 
             if (atalhoXr != null && atalhoXr.WasPressedThisFrame())
@@ -115,6 +124,7 @@ namespace VRCross.Controle
                 Selecionar((indiceAtual + 1) % Modos.Length);
 
             if (visivel) SeguirOlhar(false);
+            if (visivel) AtualizarCalibracao();
         }
 
         private void OnDestroy()
@@ -166,6 +176,73 @@ namespace VRCross.Controle
             visivel = mostrar;
             if (canvas != null) canvas.gameObject.SetActive(mostrar);
             if (mostrar) SeguirOlhar(true);
+        }
+
+        /// <summary>Pede a calibração da IMU para a ponte Python (via UDP).</summary>
+        public void CalibrarImu()
+        {
+            if (calibrador == null) return;
+            calibrador.EnviarCalibrar();
+            DefinirTextoCalib("Comando enviado. Aguardando a ponte...");
+        }
+
+        /// <summary>
+        /// Mostra no menu o que a ponte está fazendo. É o mesmo texto da
+        /// janela Python, então no iOS/VR o usuário não fica sem instrução.
+        /// </summary>
+        private void AtualizarCalibracao()
+        {
+            if (textoCalib == null || gerenciador == null || calibrador == null)
+                return;
+
+            AdaptadorImuUdp adaptador = gerenciador.AdaptadorImuAtual();
+            if (adaptador == null)
+            {
+                DefinirTextoCalib(
+                    "Calibração: escolha o modo EMOTIV (3) ou IMU (5).");
+                return;
+            }
+
+            if (!adaptador.Recebendo)
+            {
+                DefinirTextoCalib(
+                    "Calibração: sem dados da ponte.\n"
+                    + "Confira a porta UDP " + calibrador.porta + ".");
+                return;
+            }
+
+            string fase = adaptador.CalibracaoFase;
+            string instrucao = adaptador.CalibracaoInstrucao;
+            string tempo = adaptador.CalibracaoTempo;
+
+            if (adaptador.CalibracaoAtiva)
+            {
+                string linha = string.IsNullOrEmpty(fase) ? "Calibrando..." : fase;
+                if (!string.IsNullOrEmpty(tempo)) linha += "  " + tempo;
+                if (!string.IsNullOrEmpty(instrucao)) linha += "\n" + instrucao;
+                DefinirTextoCalib(linha);
+            }
+            else if (!string.IsNullOrEmpty(fase))
+            {
+                string linha = fase;
+                if (!string.IsNullOrEmpty(instrucao)) linha += "\n" + instrucao;
+                DefinirTextoCalib(linha);
+            }
+            else
+            {
+                DefinirTextoCalib(adaptador.CalibracaoOk
+                    ? "Calibração: OK"
+                    : "Calibração: pendente");
+            }
+        }
+
+        private void DefinirTextoCalib(string texto)
+        {
+            if (textoCalib == null) return;
+            if (texto == ultimoStatusCalib) return;
+            ultimoStatusCalib = texto;
+            textoCalib.text = texto;
+            textoCalib.color = new Color(0.85f, 0.92f, 1f, 1f);
         }
 
         private void SeguirOlhar(bool instantaneo)
@@ -231,7 +308,7 @@ namespace VRCross.Controle
             canvas.sortingOrder = 100;
 
             var rtCanvas = (RectTransform)goCanvas.transform;
-            rtCanvas.sizeDelta = new Vector2(480f, 540f);
+            rtCanvas.sizeDelta = new Vector2(480f, 660f);
             rtCanvas.localScale = Vector3.one * escala;
 
             if (goCanvas.GetComponent<TrackedDeviceGraphicRaycaster>() == null)
@@ -253,7 +330,7 @@ namespace VRCross.Controle
 
             var layout = goFundo.GetComponent<VerticalLayoutGroup>();
             layout.padding = new RectOffset(22, 22, 18, 18);
-            layout.spacing = 10f;
+            layout.spacing = 8f;
             layout.childAlignment = TextAnchor.UpperCenter;
             layout.childControlWidth = true;
             layout.childControlHeight = true;
@@ -270,9 +347,19 @@ namespace VRCross.Controle
                 b.onClick.AddListener(delegate { Selecionar(indiceDe(modo)); });
             }
 
+            CriarTexto(goFundo.transform, "CALIBRAÇÃO DA IMU", 17, FontStyle.Bold, 30f);
+
+            Button bCalibrar = CriarBotao(goFundo.transform,
+                "Calibrar IMU (cabeça)", false);
+            bCalibrar.onClick.AddListener(CalibrarImu);
+
+            textoCalib = CriarTexto(goFundo.transform,
+                "Calibração: selecione EMOTIV (3) ou IMU (5).",
+                13, FontStyle.Normal, 72f);
+
             CriarTexto(goFundo.transform,
-                "Tab / Start: abrir-fechar   |   1-5: escolher",
-                14, FontStyle.Normal, 34f);
+                "Tab / Start: abrir-fechar   |   1-5: escolher   |   C: calibrar",
+                13, FontStyle.Normal, 30f);
 
             goCanvas.SetActive(false);
         }
@@ -308,15 +395,15 @@ namespace VRCross.Controle
             return t;
         }
 
-        private Button CriarBotao(Transform pai, string texto)
+        private Button CriarBotao(Transform pai, string texto, bool registrar = true)
         {
             var go = new GameObject("Botao",
                 typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
             go.transform.SetParent(pai, false);
 
             var le = go.GetComponent<LayoutElement>();
-            le.preferredHeight = 50f;
-            le.minHeight = 50f;
+            le.preferredHeight = 46f;
+            le.minHeight = 46f;
 
             var img = go.GetComponent<Image>();
             img.color = new Color(0.16f, 0.18f, 0.24f, 1f);
@@ -331,14 +418,14 @@ namespace VRCross.Controle
             cores.selectedColor = new Color(0.78f, 0.88f, 1f);
             btn.colors = cores;
 
-            Text rotulo = CriarTexto(go.transform, texto, 19, FontStyle.Normal, 50f);
+            Text rotulo = CriarTexto(go.transform, texto, 19, FontStyle.Normal, 46f);
             var rtRotulo = (RectTransform)rotulo.transform;
             rtRotulo.anchorMin = Vector2.zero;
             rtRotulo.anchorMax = Vector2.one;
             rtRotulo.offsetMin = Vector2.zero;
             rtRotulo.offsetMax = Vector2.zero;
 
-            botoes.Add(btn);
+            if (registrar) botoes.Add(btn);
             return btn;
         }
 

@@ -5660,7 +5660,7 @@ MonoBehaviour:
   gerenciador: {fileID: 844736938}
   distancia: 1.15
   alturaRelativa: -0.12
-  escala: 0.0018
+  escala: 0.0015
   suavizacaoSeguir: 8
   mostrarAoIniciar: 1
   teclaAlternar: 3

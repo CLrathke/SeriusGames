@@ -15,6 +15,12 @@ No Unity, escolha o modo EMOTIV (3), comportamento WSAD:
     olhar levemente a esquerda = A (girar a esquerda)
     olhar levemente a direita = D (girar a direita)
 
+Calibracao sem a janela:
+    O menu do jogo (Tab/Start) tem o botao "Calibrar IMU". Ele envia um
+    comando UDP para esta ponte na porta --cmd-port (padrao 5008) e mostra
+    as fases/instrucoes no proprio menu. Assim da para calibrar no iOS/VR
+    sem enxergar o Tkinter.
+
 Ajustes de sensibilidade: --pitch-limiar e --yaw-limiar.
 """
 

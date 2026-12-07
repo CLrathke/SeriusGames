@@ -47,6 +47,9 @@ BG, FG, GRAY = "#1e1e24", "#f2f2f2", "#5c5c66"
 RED, YELLOW, GREEN, BLUE = "#e74c3c", "#f1c40f", "#2ecc71", "#4a90e2"
 FRAME_MS = 33
 STALE_S = 3.0
+# Porta UDP que recebe comandos do Unity (ex.: botao "Calibrar IMU").
+# E separada da porta de dados (5005/5007) para nao conflitar com o Unity.
+CMD_PORT = 5008
 
 # Imagética: só FRENTE. Não existe TRAS.
 ACOES_FRENTE = {"push", "frente", "forward", "up"}
@@ -436,13 +439,17 @@ class UdpBridge:
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
     def send(self, act, powv, forward, turn, com_vivo, imu_vivo,
-             calibrado, now, cabeca=(0.0, 0.0, 0.0)):
+             calibrado, now, cabeca=(0.0, 0.0, 0.0), calib=None):
         self.seq += 1
         # Imagética NÃO depende da IMU/calibração: se o Cortex detecta push,
         # o movimento é autorizado. A cabeça é independente (headVivo).
         vivo = com_vivo
         cabeca_viva = imu_vivo and calibrado
         yaw, pitch, roll = cabeca
+        # Espelha o estado da calibração para o Unity. Assim o menu in-game
+        # mostra as mesmas fases/instruções da janela Python, sem precisar
+        # enxergar o Tkinter.
+        c = calib or {}
         obj = {
             "v": 4,
             "seq": self.seq,
@@ -459,6 +466,12 @@ class UdpBridge:
             "headVivo": bool(cabeca_viva),
             "vivo": bool(vivo),
             "quality": 1.0 if vivo else 0.0,
+            "calibAtiva": bool(c.get("ativa", False)),
+            "calibOk": bool(c.get("ok", calibrado)),
+            "calibFase": str(c.get("fase", "")),
+            "calibInstrucao": str(c.get("instrucao", "")),
+            "calibTempo": str(c.get("tempo", "")),
+            "calibMensagem": str(c.get("mensagem", "")),
         }
         try:
             self.sock.sendto(
@@ -547,6 +560,22 @@ class App:
         self.candidate_since = 0.0
         self.calibrating = False
 
+        # Estado da calibração espelhado para o Unity (botão in-game).
+        calib_carregada = self.state.get_head_calib() is not None
+        self.calib_estado = {
+            "ativa": False,
+            "ok": calib_carregada,
+            "fase": "IMU pronta" if calib_carregada else "IMU sem calibração",
+            "instrucao": ("Calibração carregada do arquivo."
+                          if calib_carregada else
+                          "Use 'Calibrar IMU' no menu do jogo ou nesta janela."),
+            "tempo": "",
+            "mensagem": "Calibração carregada." if calib_carregada
+                        else "Calibração pendente.",
+        }
+        self.cmd_sock = None
+        self.cmd_thread = None
+
         self.test_forward = False
         self.test_turn = 0.0
         self.shown = 0.0
@@ -572,6 +601,7 @@ class App:
 
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         self.root.bind("<Escape>", lambda e: self.close())
+        self._iniciar_listener_comandos()
         self._tick()
 
     def _label(self, text="", size=11, color=FG, bold=False, **kw):
@@ -711,6 +741,70 @@ class App:
         self._label(f"Unity UDP: {self.args.udp_ip}:{self.args.udp_port}",
                     9, BLUE)
 
+    # --- comandos vindos do Unity (botao in-game) -------------------------------
+
+    def _iniciar_listener_comandos(self):
+        """Escuta comandos simples do Unity em UDP (sem depender do Tkinter).
+
+        O Unity envia algo como {"cmd":"calibrar"} para a porta --cmd-port.
+        A thread apenas enfileira o pedido; quem executa a calibração é a
+        thread principal do Tkinter, que já é dona dos widgets.
+        """
+        porta = getattr(self.args, "cmd_port", CMD_PORT)
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(("0.0.0.0", porta))
+            sock.settimeout(0.5)
+        except OSError as e:
+            self.q.put(("status",
+                        f"Porta de comando {porta} indisponível: {e}. "
+                        "O botão in-game não vai funcionar.", YELLOW))
+            print(f"[cmd] porta {porta} indisponivel: {e}")
+            return
+
+        self.cmd_sock = sock
+        self.cmd_thread = threading.Thread(
+            target=self._loop_comandos, args=(sock,), daemon=True)
+        self.cmd_thread.start()
+        print(f"[cmd] ouvindo comandos do Unity em 0.0.0.0:{porta}")
+
+    def _loop_comandos(self, sock):
+        while True:
+            try:
+                dados, remoto = sock.recvfrom(4096)
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+
+            texto = dados.decode("utf-8", "ignore").strip()
+            if not texto:
+                continue
+            try:
+                msg = json.loads(texto) if texto.startswith("{") else {"cmd": texto}
+            except Exception:
+                msg = {"cmd": texto}
+
+            cmd = str(msg.get("cmd", "")).strip().lower()
+            origem = remoto[0] if remoto else "?"
+            if cmd in ("calibrar", "calibrar_imu", "calib", "recalibrar"):
+                print(f"[cmd] calibracao solicitada por {origem}")
+                self.q.put(("calibrar_cmd", origem))
+            elif cmd in ("estado", "status", "ping"):
+                print(f"[cmd] consulta de estado por {origem}")
+                self.q.put(("status_ping",))
+            else:
+                print(f"[cmd] comando ignorado de {origem}: {texto[:80]}")
+
+    def _fechar_listener_comandos(self):
+        if self.cmd_sock is not None:
+            try:
+                self.cmd_sock.close()
+            except Exception:
+                pass
+            self.cmd_sock = None
+
     def _set_teste(self, turn, forward):
         self.test_turn, self.test_forward = turn, forward
         self.act = "push" if forward else "neutral"
@@ -758,8 +852,20 @@ class App:
         if not self.conectado:
             if not auto:
                 messagebox.showwarning("Calibragem", "Conecte o headset primeiro.")
+            self.calib_estado.update(
+                ativa=False, ok=False,
+                fase="HEADSET NÃO CONECTADO",
+                instrucao="Conecte o headset no Cortex e tente de novo.",
+                tempo="", mensagem="Calibração não iniciada: headset desconectado.")
+            self.q.put(("status",
+                        "Calibração pedida, mas o headset não está conectado.",
+                        YELLOW))
             return
         self.calibrating = True
+        self.calib_estado.update(
+            ativa=True, ok=False, fase="CALIBRANDO A IMU",
+            instrucao=self.TEXTO_CAL, tempo="PREPARE-SE",
+            mensagem="Calibração em andamento. Siga as instruções.")
         self.btn_cal.config(state=tk.DISABLED)
         self.calib_fase.config(text="CALIBRANDO A IMU", fg=BLUE)
         self.calib_instr.config(text=self.TEXTO_CAL, fg=FG)
@@ -921,6 +1027,10 @@ class App:
                         "O corpo agora acompanha o olhar.", GREEN))
             self.q.put(("calib_progress", 1.0, 0, 0.0, GREEN))
             self.q.put(("status", "IMU calibrada: " + " | ".join(resumo), GREEN))
+            self.calib_estado.update(
+                ativa=False, ok=True, fase="CALIBRAÇÃO CONCLUÍDA",
+                instrucao="Sinais ajustados: " + " | ".join(resumo),
+                tempo="PRONTO", mensagem="IMU calibrada.")
         except Exception as e:
             traceback.print_exc()
             self._salvar_calib(None, {"amostras": amostras, "diag": diag,
@@ -929,6 +1039,10 @@ class App:
             self.q.put(("calib_tempo", "ERRO", RED))
             self.q.put(("calib_fase", "FALHA NA CALIBRAÇÃO", str(e), RED))
             self.q.put(("status", f"Falha na calibragem: {e}", RED))
+            self.calib_estado.update(
+                ativa=False, ok=False, fase="FALHA NA CALIBRAÇÃO",
+                instrucao=str(e), tempo="ERRO",
+                mensagem="Falha na calibragem.")
         finally:
             self.calibrating = False
             self.q.put(("calib_done",))
@@ -956,6 +1070,11 @@ class App:
                     self.calib_fase.config(text="IMU: CALIBRANDO SOZINHA", fg=BLUE)
                     self.calib_instr.config(text=self.TEXTO_CAL, fg=FG)
                     self.root.after(700, lambda: self.calibrar(auto=True))
+                elif msg[0] == "calibrar_cmd":
+                    # Pedido vindo do botão in-game (UDP). Roda no thread do Tk.
+                    self.calibrar(auto=True)
+                elif msg[0] == "status_ping":
+                    self.calib_estado["mensagem"] = "Ponte ativa."
                 elif msg[0] == "head":
                     self.cabeca = (msg[1], msg[2], msg[3])
                     self.last_head = msg[4]
@@ -963,6 +1082,9 @@ class App:
                     _, titulo, texto, cor = msg
                     self.calib_fase.config(text=titulo, fg=cor)
                     self.calib_instr.config(text=texto, fg=FG)
+                    self.calib_estado["fase"] = titulo
+                    if texto:
+                        self.calib_estado["instrucao"] = texto
                 elif msg[0] == "calib_seta":
                     _, seta, cor = msg
                     self.calib_seta.config(text=seta, fg=cor)
@@ -973,6 +1095,7 @@ class App:
                 elif msg[0] == "calib_tempo":
                     _, texto, cor = msg
                     self.calib_tempo.config(text=texto, fg=cor)
+                    self.calib_estado["tempo"] = texto
                 elif msg[0] == "calib_live":
                     _, texto, cor = msg
                     self.calib_live.config(text=texto, fg=cor)
@@ -983,7 +1106,9 @@ class App:
                     self.calib_info.config(
                         text=f"{amostras} amostras  |  {restante:.1f}s restantes")
                 elif msg[0] == "calib_done":
-                    self.btn_cal.config(state=tk.NORMAL)
+                    self.calib_estado["ativa"] = False
+                    if hasattr(self, "btn_cal"):
+                        self.btn_cal.config(state=tk.NORMAL)
                 elif msg[0] == "headset":
                     self.conectado = msg[1]
                     self.btn_conectar.config(state=tk.DISABLED if msg[1] else tk.NORMAL)
@@ -1033,8 +1158,13 @@ class App:
                         self.candidate = None
 
         self.forward_atual = forward
+        # 'ativa' sempre reflete a thread de calibração, mesmo que a janela
+        # Python não esteja visível para o usuário.
+        self.calib_estado["ativa"] = bool(self.calibrating)
+        self.calib_estado["ok"] = bool(calibrado)
         self.udp.send(self.act, self.pow, forward, turn,
-                      sinal_vivo, imu_vivo, calibrado, now, cabeca)
+                      sinal_vivo, imu_vivo, calibrado, now, cabeca,
+                      self.calib_estado)
 
         alvo = self.pow if sinal_vivo else 0.0
         self.shown += (alvo - self.shown) * min(1.0, dt * 6)
@@ -1095,6 +1225,7 @@ class App:
             fg=GREEN if (imu_vivo and calibrado) else GRAY)
 
     def close(self):
+        self._fechar_listener_comandos()
         if not self.args.teste:
             self.desconectar()
         self.udp.close()
@@ -1107,6 +1238,9 @@ def main():
     ap.add_argument("--udp-ip", default="127.0.0.1",
                     help="IP do Unity (ex.: 127.0.0.1 ou IP do Quest)")
     ap.add_argument("--udp-port", type=int, default=5005)
+    ap.add_argument("--cmd-port", type=int, default=CMD_PORT,
+                    help="Porta UDP que recebe o botao 'Calibrar IMU' do Unity "
+                         f"(padrao {CMD_PORT})")
     ap.add_argument("--teste", action="store_true",
                     help="Modo manual, sem headset")
     ap.add_argument("--somente-mot", action="store_true",
