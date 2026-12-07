@@ -16,6 +16,7 @@ from tkinter import messagebox
 import websocket
 
 import imu_head as head
+import insight_tilt as tilt
 
 
 # --- Credenciais (BCI.py) -----------------------------------------------------------
@@ -46,6 +47,47 @@ SETAS = {0: "●", 1: "↑", 2: "→", 3: "←", 4: "↓"}
 BG, FG, GRAY = "#1e1e24", "#f2f2f2", "#5c5c66"
 RED, YELLOW, GREEN, BLUE = "#e74c3c", "#f1c40f", "#2ecc71", "#4a90e2"
 FRAME_MS = 33
+
+# --- Focus Gate (replicado de emotiv_espnow.py) ------------------------------------
+# A cadeira real usa o FOCO (attention/engagement) como trava de segurança:
+# só se move quando o foco está alto. Sem foco, para. Isso evita movimento
+# involuntário quando o usuário não está concentrado.
+class FocusGate:
+    def __init__(self, on, off):
+        self.on, self.off, self.open = on, off, False
+
+    def update(self, value):
+        if self.open and value < self.off:
+            self.open = False
+        elif not self.open and value >= self.on:
+            self.open = True
+        return self.open
+
+
+def ler_foco(arr, met_cols, campo, flag):
+    """Lê o foco do stream 'met' tratando null/NaN que o Cortex às vezes envia."""
+    bruto = None
+    if campo and campo in met_cols:
+        i = met_cols.index(campo)
+        if i < len(arr):
+            bruto = arr[i]
+    else:
+        nums = [v for v in arr
+                if isinstance(v, (int, float)) and not isinstance(v, bool)]
+        bruto = nums[0] if nums else None
+
+    valido = bruto is not None
+    try:
+        valor = float(bruto)
+        valido = valido and math.isfinite(valor)
+    except (TypeError, ValueError):
+        valor, valido = 0.0, False
+
+    ativo = valido
+    if flag and flag in met_cols:
+        i = met_cols.index(flag)
+        ativo = ativo and (bool(arr[i]) if i < len(arr) else True)
+    return valor, ativo
 STALE_S = 3.0
 # Porta UDP que recebe comandos do Unity (ex.: botao "Calibrar IMU").
 # E separada da porta de dados (5005/5007) para nao conflitar com o Unity.
@@ -303,7 +345,10 @@ def open_session(cx, q=None, stop=None, somente_mot=False):
 
     # com = IMAGÉTICA (push/neutral) -> FRENTE/PARAR; mot = IMU (cabeça).
     # somente_mot segue controle_imu.py e inscreve apenas 'mot'.
-    streams = ["mot"] if somente_mot else ["mot", "com"]
+    # Assina 'met' (foco/atenção) para a trava de segurança, além de 'mot' (IMU)
+    # e 'com' (imagética, se não for somente_mot).
+    streams = (["met", "mot"] if somente_mot
+               else ["met", "mot", "com"])
     sub = cx.call("subscribe", cortexToken=token, session=session,
                   streams=streams)
 
@@ -428,6 +473,7 @@ def headset_worker(q, stop, state, args):
             mot_cols = DEFAULT_MOT_COLS
             q.put(("status", "Aviso: colunas 'mot' padrao", YELLOW))
         state.mot_cols = mot_cols
+        met_cols = list(cols.get("met") or [])
 
         try:
             i_act = com_cols.index("act")
@@ -437,6 +483,16 @@ def headset_worker(q, stop, state, args):
             i_pow = com_cols.index("pow")
         except ValueError:
             i_pow = 1 if len(com_cols) > 1 else None
+
+        # Foco: campo do stream 'met' usado como trava de segurança.
+        candidatos_met = ["attention", "eng", "int", "exc", "foc"]
+        campo_met = next((c for c in candidatos_met if c in met_cols), None)
+        if campo_met is None and met_cols:
+            campo_met = next((c for c in met_cols
+                              if not c.endswith(".isActive")), None)
+        flag_ativo = (campo_met + ".isActive") if campo_met else None
+        gate = FocusGate(getattr(args, "focus_on", 0.5),
+                         getattr(args, "focus_off", 0.35))
 
         mapa_eixos = head._mapa(mot_cols)
         eixos = "+".join(k.upper() for k, v in mapa_eixos.items() if v) or "?"
@@ -454,6 +510,14 @@ def headset_worker(q, stop, state, args):
             recebeu = False
             for msg in cx.read():
                 recebeu = True
+                if "met" in msg:
+                    arr = msg["met"]
+                    if arr:
+                        value, active = ler_foco(arr, met_cols, campo_met,
+                                                flag_ativo)
+                        gate.update(value)
+                        q.put(("focus", value, gate.open, active,
+                               time.monotonic()))
                 if "com" in msg:
                     arr = msg["com"]
                     if not arr or len(arr) <= i_act:
@@ -487,6 +551,8 @@ def headset_worker(q, stop, state, args):
 
                     yaw = pitch = roll = 0.0
                     vel = 0.0
+                    vel_y = 0.0
+                    vel_p = 0.0
                     ang_comp = None
                     if hcalib is not None and len(janela_cabeca) >= 3:
                         try:
@@ -499,10 +565,14 @@ def headset_worker(q, stop, state, args):
                                        "Neutro recentrado nesta pose.", GREEN))
                             # Estabilidade: variação angular < 1°/s.
                             vel = 0.0
+                            vel_y = 0.0
+                            vel_p = 0.0
                             if prev_ang is not None and dt_mot > 0.0:
                                 vel = max(
                                     abs(ang[k] - prev_ang[k])
                                     for k in ang) / dt_mot
+                                vel_y = abs(ang["yaw"] - prev_ang["yaw"]) / dt_mot
+                                vel_p = abs(ang["pitch"] - prev_ang["pitch"]) / dt_mot
                             prev_ang = dict(ang)
                             now = time.monotonic()
                             if vel < 3.0:
@@ -534,7 +604,7 @@ def headset_worker(q, stop, state, args):
                             yaw, pitch, roll = head.normalizar(ang_comp)
                         except Exception:
                             pass
-                    q.put(("head", yaw, pitch, roll, agora, vel))
+                    q.put(("head", yaw, pitch, roll, agora, vel, vel_y, vel_p))
 
                     # Diagnóstico bruto (não vai para o Unity): permite conferir
                     # Q0..Q3, ACC e MAG de cada movimento e o sinal aplicado.
@@ -630,7 +700,7 @@ class UdpBridge:
 
     def send(self, act, powv, forward, turn, com_vivo, imu_vivo,
              calibrado, now, cabeca=(0.0, 0.0, 0.0), calib=None,
-             cabeca_imu=None):
+             cabeca_imu=None, focus=0.0, gate_open=True):
         self.seq += 1
         # Imagética NÃO depende da IMU/calibração: se o Cortex detecta push,
         # o movimento é autorizado. A cabeça é independente (headVivo).
@@ -663,6 +733,8 @@ class UdpBridge:
             "calibInstrucao": str(c.get("instrucao", "")),
             "calibTempo": str(c.get("tempo", "")),
             "calibMensagem": str(c.get("mensagem", "")),
+            "focus": round(float(focus), 3),
+            "gateOpen": bool(gate_open),
         }
         try:
             dados = json.dumps(obj).encode("utf-8")
@@ -791,6 +863,11 @@ class App:
         self.shown = 0.0
         self.last_tick = time.monotonic()
         self.cabeca_vel = 0.0
+        # Foco (trava de segurança, replicado da cadeira real).
+        self.focus_value = 1.0
+        self.gate_open = True
+        self.focus_value = 0.0
+        self.gate_open = False
         # Estados da zona neutra/histerese da cabeça (anti "cadeira andando
         # sozinha"): um por eixo, separados por tipo de saída.
         self._zona_ativa = {"yaw": False, "pitch": False}
@@ -931,6 +1008,8 @@ class App:
 
         self.eixos_txt = self._label(
             "yaw +0.00   pitch +0.00   roll +0.00", 10, BLUE, True)
+        self.focus_txt = self._label(
+            "Foco: 0.00  |  trava: fechada", 9, GRAY)
 
         self.state_label = self._label("AGUARDANDO", 19, GRAY, True)
 
@@ -1093,6 +1172,8 @@ class App:
         self.conectado = False
         self.last_mc = self.last_head = None
         self.forward_atual = False
+        self.focus_value = 0.0
+        self.gate_open = False
         self.act, self.pow = "neutral", 0.0
         self.candidate = None
         self.cabeca = (0.0, 0.0, 0.0)
@@ -1456,18 +1537,35 @@ class App:
         # na posição inclinada) — senão a cadeira para sozinha e o usuário
         # precisa reenviar o comando.
         vel = getattr(self, "cabeca_vel", 0.0)
-        near_neutral = (abs(y) < limiar_y
-                        and abs(p) < limiar_p)
-        if vel < 2.0 and near_neutral:
-            self._zona_ativa = {"yaw": False, "pitch": False}
-            self._wsad = {"yaw": 0.0, "pitch": 0.0}
+        vel_y = getattr(self, "cabeca_vel_yaw", 0.0)
+        vel_p = getattr(self, "cabeca_vel_pitch", 0.0)
+        # Velocity-gating por eixo: cada comando só é emitido quando aquele
+        # eixo específico está em movimento deliberado. Assim, virar a cabeça
+        # (yaw) não dispara movimento para frente (pitch) e vice-versa.
+        # Em repouso (vel < 2.0 em todos os eixos) o comando é zero.
+        if vel_y < 2.0:
+            self._wsad["yaw"] = 0.0
+            self._zona_ativa["yaw"] = False
+        if vel_p < 2.0:
+            self._wsad["pitch"] = 0.0
+            self._zona_ativa["pitch"] = False
+        if vel < 2.0 and vel_y < 2.0 and vel_p < 2.0:
             return (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)
-        yz, self._zona_ativa["yaw"] = zona_neutra(
-            y, self._zona_ativa["yaw"], limiar_y * 1.4, limiar_y)
-        self._wsad["yaw"] = eixo_wsad_histerese(
-            y, self._wsad["yaw"], limiar_y * 1.4, limiar_y)
-        self._wsad["pitch"] = eixo_wsad_histerese(
-            p, self._wsad["pitch"], limiar_p * 1.4, limiar_p)
+        if vel_y >= 2.0:
+            yz, self._zona_ativa["yaw"] = zona_neutra(
+                y, self._zona_ativa["yaw"], limiar_y * 1.4, limiar_y)
+            self._wsad["yaw"] = eixo_wsad_histerese(
+                y, self._wsad["yaw"], limiar_y * 1.4, limiar_y)
+        else:
+            yz = 0.0
+            self._zona_ativa["yaw"] = False
+            self._wsad["yaw"] = 0.0
+        if vel_p >= 2.0:
+            self._wsad["pitch"] = eixo_wsad_histerese(
+                p, self._wsad["pitch"], limiar_p * 1.4, limiar_p)
+        else:
+            self._wsad["pitch"] = 0.0
+            self._zona_ativa["pitch"] = False
         return (yz, p, r), (self._wsad["yaw"], self._wsad["pitch"], 0.0)
 
     def recentrar(self):
@@ -1529,7 +1627,12 @@ class App:
                             for n, s in zip(novo, self._cabeca_smooth))
                     self.cabeca = self._cabeca_smooth
                     self.cabeca_vel = msg[5] if len(msg) > 5 else 0.0
+                    self.cabeca_vel_yaw = msg[6] if len(msg) > 6 else 0.0
+                    self.cabeca_vel_pitch = msg[7] if len(msg) > 7 else 0.0
                     self.last_head = agora
+                elif msg[0] == "focus":
+                    self.focus_value = float(msg[1])
+                    self.gate_open = bool(msg[2])
                 elif msg[0] == "calib_fase":
                     _, titulo, texto, cor = msg
                     self.calib_fase.config(text=titulo, fg=cor)
@@ -1629,9 +1732,23 @@ class App:
         # Python não esteja visível para o usuário.
         self.calib_estado["ativa"] = bool(self.calibrating)
         self.calib_estado["ok"] = bool(calibrado)
+        # Trava de segurança por foco (replicado da cadeira real): a cadeira
+        # só se move quando o usuário está focado. Sem foco, para.
+        if not getattr(self, "gate_open", True):
+            forward = False
+            turn = 0.0
+            cabeca = (0.0, 0.0, 0.0)
+            cabeca_imu = (0.0, 0.0, 0.0)
+            self.focus_txt.config(
+                text=f"Foco: {getattr(self, 'focus_value', 0.0):.2f}  |  "
+                     f"trava de seguranca: fechada",
+                fg=RED)
+
         self.udp.send(self.act, self.pow, forward, turn,
                       sinal_vivo, imu_vivo, calibrado, now, cabeca,
-                      self.calib_estado, cabeca_imu)
+                      self.calib_estado, cabeca_imu,
+                      focus=getattr(self, "focus_value", 0.0),
+                      gate_open=getattr(self, "gate_open", True))
         # Diagnóstico do comando efetivamente enviado à cadeira.
         try:
             with open(os.path.join(BASE_DIR, "cadeira_debug.json"), "w",
@@ -1639,6 +1756,8 @@ class App:
                 json.dump({
                     "t": time.strftime("%H:%M:%S"),
                     "cabeca_vel": getattr(self, "cabeca_vel", None),
+                    "focus": getattr(self, "focus_value", None),
+                    "gate_open": getattr(self, "gate_open", None),
                     "cabeca_principal": cabeca,
                     "cabeca_imu": cabeca_imu,
                     "forward": bool(forward),
@@ -1714,6 +1833,12 @@ class App:
             text=(f"yaw {gy:+.0f}° ({lado})   pitch {gp:+.0f}°   roll {gr:+.0f}°\n"
                   f"comando p/ cadeira (só IMU): {comando}"),
             fg=GREEN if (imu_vivo and calibrado) else GRAY)
+        foco = getattr(self, "focus_value", 0.0)
+        trava = "ABERTA" if getattr(self, "gate_open", False) else "fechada"
+        cor_foco = GREEN if getattr(self, "gate_open", False) else RED
+        self.focus_txt.config(
+            text=f"Foco: {foco:.2f}  |  trava de seguranca: {trava}",
+            fg=cor_foco)
 
     def close(self):
         self._fechar_listener_comandos()
@@ -1757,6 +1882,11 @@ def main():
                     help="Limiar de inclinação da IMU em graus")
     ap.add_argument("--head-range", type=float, default=35.0,
                     help="Graus que geram deflexão máxima (yaw/pitch/roll = 1.0)")
+    ap.add_argument("--focus-on", type=float, default=0.5,
+                    help="Foco minimo para liberar movimento (trava de seguranca, "
+                         "replicado da cadeira real)")
+    ap.add_argument("--focus-off", type=float, default=0.35,
+                    help="Foco abaixo disso fecha a trava (histerese)")
     ap.add_argument("--deriva-tau", type=float, default=0.0,
                     help="Constante de tempo (s) da compensação EMA de deriva. "
                          "0 = desligada (usa apenas o recentrar automático).")
@@ -1772,6 +1902,8 @@ def main():
 
     if not 0 <= args.pow_off < args.pow_on <= 1:
         ap.error("Exija 0 <= pow-off < pow-on <= 1")
+    if not 0 <= args.focus_off < args.focus_on <= 1:
+        ap.error("Exija 0 <= focus-off < focus-on <= 1")
     if not 0 <= args.pitch_limiar < 1 or not 0 <= args.yaw_limiar < 1:
         ap.error("Os limiares WSAD devem ficar entre 0 e 1")
 

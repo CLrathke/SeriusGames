@@ -142,6 +142,8 @@ class TestVelocityGating(unittest.TestCase):
     def test_repouso_nao_vira_comando_mesmo_com_angulo_grande(self):
         fake = types.SimpleNamespace(
             cabeca_vel=0.0,
+            cabeca_vel_yaw=0.0,
+            cabeca_vel_pitch=0.0,
             args=types.SimpleNamespace(yaw_limiar=0.20, pitch_limiar=0.25),
             _zona_ativa={"yaw": False, "pitch": False},
             _wsad={"yaw": 0.0, "pitch": 0.0},
@@ -155,6 +157,8 @@ class TestVelocityGating(unittest.TestCase):
     def test_movimento_deliberado_vira_comando(self):
         fake = types.SimpleNamespace(
             cabeca_vel=5.0,
+            cabeca_vel_yaw=0.0,
+            cabeca_vel_pitch=5.0,
             args=types.SimpleNamespace(yaw_limiar=0.20, pitch_limiar=0.25),
             _zona_ativa={"yaw": False, "pitch": False},
             _wsad={"yaw": 0.0, "pitch": 0.0},
@@ -162,6 +166,20 @@ class TestVelocityGating(unittest.TestCase):
         principal, imu = ponte.App._comandos_cabeca(fake, (0.0, -0.6, 0.0))
         # pitch -0.6 -> WSAD pitch -1 (deliberado).
         self.assertEqual(imu[1], -1.0)
+
+    def test_virar_nao_dispara_frente(self):
+        # Virar a cabeça (yaw) não deve disparar movimento para frente (pitch).
+        fake = types.SimpleNamespace(
+            cabeca_vel=5.0,
+            cabeca_vel_yaw=5.0,
+            cabeca_vel_pitch=0.0,
+            args=types.SimpleNamespace(yaw_limiar=0.20, pitch_limiar=0.25),
+            _zona_ativa={"yaw": False, "pitch": False},
+            _wsad={"yaw": 0.0, "pitch": 0.0},
+        )
+        principal, imu = ponte.App._comandos_cabeca(fake, (0.5, -0.6, 0.0))
+        # yaw ativo (turn), pitch bloqueado (vel_pitch=0).
+        self.assertEqual(imu[1], 0.0)
 
 
 class TestPacotesPorPorta(unittest.TestCase):
