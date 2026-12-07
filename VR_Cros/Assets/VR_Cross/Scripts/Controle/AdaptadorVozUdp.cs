@@ -55,6 +55,16 @@ namespace VRCross.Controle
         public string Id { get { return id; } }
         public bool Ativo { get { return ativo && isActiveAndEnabled; } }
 
+        /// <summary>True enquanto a ponte de voz está enviando pacotes frescos.</summary>
+        public bool Recebendo
+        {
+            get
+            {
+                lock (trava)
+                    return Time.realtimeSinceStartup - ultimoPacoteLocal <= timeout;
+            }
+        }
+
         private readonly ConcurrentQueue<string> fila = new ConcurrentQueue<string>();
         private readonly object trava = new object();
         private Thread thread;

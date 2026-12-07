@@ -187,53 +187,130 @@ namespace VRCross.Controle
         }
 
         /// <summary>
-        /// Mostra no menu o que a ponte está fazendo. É o mesmo texto da
-        /// janela Python, então no iOS/VR o usuário não fica sem instrução.
+        /// Mostra no menu o estado real da ponte de calibração/IMU.
+        ///
+        /// O status vem do heartbeat do CalibradorImuRemoto, não do adaptador
+        /// do modo atual. Assim "Calibrar IMU" funciona e mostra as fases em
+        /// QUALQUER modo (Padrão, Joystick, Voz...), não só em EMOTIV/IMU.
+        ///
+        /// O rótulo "CALIBRAÇÃO:" deixa explícito que este painel é da ponte
+        /// Python de calibração e não da ponte de voz (que é outra).
         /// </summary>
         private void AtualizarCalibracao()
         {
-            if (textoCalib == null || gerenciador == null || calibrador == null)
-                return;
+            if (textoCalib == null) return;
 
-            AdaptadorImuUdp adaptador = gerenciador.AdaptadorImuAtual();
-            if (adaptador == null)
+            if (calibrador == null)
             {
-                DefinirTextoCalib(
-                    "Calibração: escolha o modo EMOTIV (3) ou IMU (5).");
+                DefinirTextoCalib("CALIBRAÇÃO: componente da ponte ausente.");
                 return;
             }
 
-            if (!adaptador.Recebendo)
-            {
-                DefinirTextoCalib(
-                    "Calibração: sem dados da ponte.\n"
-                    + "Confira a porta UDP " + calibrador.porta + ".");
-                return;
-            }
+            ModoControle modo = gerenciador != null
+                ? gerenciador.ModoAtual
+                : ModoControle.PadraoVRCros;
 
-            string fase = adaptador.CalibracaoFase;
-            string instrucao = adaptador.CalibracaoInstrucao;
-            string tempo = adaptador.CalibracaoTempo;
+            string aviso = AvisoModo(modo);
 
-            if (adaptador.CalibracaoAtiva)
+            // 1) A ponte respondeu ao heartbeat: estado real, em qualquer modo.
+            if (calibrador.PonteOnline)
             {
-                string linha = string.IsNullOrEmpty(fase) ? "Calibrando..." : fase;
-                if (!string.IsNullOrEmpty(tempo)) linha += "  " + tempo;
-                if (!string.IsNullOrEmpty(instrucao)) linha += "\n" + instrucao;
-                DefinirTextoCalib(linha);
-            }
-            else if (!string.IsNullOrEmpty(fase))
-            {
-                string linha = fase;
-                if (!string.IsNullOrEmpty(instrucao)) linha += "\n" + instrucao;
-                DefinirTextoCalib(linha);
-            }
-            else
-            {
-                DefinirTextoCalib(adaptador.CalibracaoOk
+                string fase = calibrador.CalibracaoFase;
+                string instrucao = calibrador.CalibracaoInstrucao;
+                string tempo = calibrador.CalibracaoTempo;
+
+                if (calibrador.CalibracaoAtiva)
+                {
+                    DefinirTextoCalib(MontarFase(
+                        fase, tempo, instrucao, "CALIBRAÇÃO: EM ANDAMENTO") + aviso);
+                    return;
+                }
+
+                if (!string.IsNullOrEmpty(fase))
+                {
+                    DefinirTextoCalib(MontarFase(
+                        fase, tempo, instrucao, "CALIBRAÇÃO: ONLINE") + aviso);
+                    return;
+                }
+
+                string ok = calibrador.CalibracaoOk
                     ? "Calibração: OK"
-                    : "Calibração: pendente");
+                    : "Calibração: pendente";
+                DefinirTextoCalib("CALIBRAÇÃO: ONLINE\n" + ok + aviso);
+                return;
             }
+
+            // 2) Sem resposta de status, mas o adaptador do modo está com
+            //    dados: a ponte está viva, só não responde ao comando
+            //    (versão antiga). Usa o que o pacote de dados traz.
+            AdaptadorImuUdp adaptador = gerenciador != null
+                ? gerenciador.AdaptadorImuAtual()
+                : null;
+
+            if (adaptador != null && adaptador.Recebendo)
+            {
+                if (adaptador.CalibracaoAtiva)
+                {
+                    DefinirTextoCalib(MontarFase(
+                        adaptador.CalibracaoFase, adaptador.CalibracaoTempo,
+                        adaptador.CalibracaoInstrucao, "CALIBRAÇÃO: EM ANDAMENTO") + aviso);
+                    return;
+                }
+
+                string ok = adaptador.CalibracaoOk
+                    ? "Calibração: OK"
+                    : "Calibração: pendente";
+                DefinirTextoCalib("CALIBRAÇÃO: ONLINE (dados)\n" + ok + aviso);
+                return;
+            }
+
+            // 3) Nada chegou: explica exatamente o que fazer.
+            if (calibrador.RecebeuResposta)
+                DefinirTextoCalib(
+                    "CALIBRAÇÃO: OFFLINE (parou de responder).\n"
+                    + "Confira a rede e reinicie a ponte Python." + aviso);
+            else
+                DefinirTextoCalib(
+                    "CALIBRAÇÃO: OFFLINE\n"
+                    + "Rode a ponte Python no Mac/PC (UDP 5008)." + aviso);
+        }
+
+        private static string MontarFase(
+            string fase, string tempo, string instrucao, string prefixo)
+        {
+            string linha = string.IsNullOrEmpty(fase) ? "Calibrando..." : fase;
+            if (!string.IsNullOrEmpty(prefixo)) linha = prefixo + "  |  " + linha;
+            if (!string.IsNullOrEmpty(tempo)) linha += "  " + tempo;
+            if (!string.IsNullOrEmpty(instrucao)) linha += "\n" + instrucao;
+            return linha;
+        }
+
+        private string AvisoModo(ModoControle modo)
+        {
+            if (gerenciador == null) return "";
+
+            if (modo == ModoControle.Emotiv)
+            {
+                AdaptadorImuUdp a = gerenciador.adaptadorEmotiv;
+                if (a == null || !a.Recebendo)
+                    return "\nEMOTIV sem dados na porta "
+                        + (a != null ? a.port.ToString() : "5005") + ".";
+            }
+            else if (modo == ModoControle.Imu)
+            {
+                AdaptadorImuUdp a = gerenciador.adaptadorImu;
+                if (a == null || !a.Recebendo)
+                    return "\nIMU sem dados na porta "
+                        + (a != null ? a.port.ToString() : "5007") + ".";
+            }
+            else if (modo == ModoControle.Voz)
+            {
+                AdaptadorVozUdp v = gerenciador.adaptadorVoz;
+                if (v == null || !v.Recebendo)
+                    return "\nVOZ sem dados na porta "
+                        + (v != null ? v.port.ToString() : "5006") + ".";
+            }
+            return "";
         }
 
         private void DefinirTextoCalib(string texto)
@@ -354,7 +431,7 @@ namespace VRCross.Controle
             bCalibrar.onClick.AddListener(CalibrarImu);
 
             textoCalib = CriarTexto(goFundo.transform,
-                "Calibração: selecione EMOTIV (3) ou IMU (5).",
+                "Calibração: procurando a ponte...",
                 13, FontStyle.Normal, 72f);
 
             CriarTexto(goFundo.transform,

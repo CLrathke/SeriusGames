@@ -74,6 +74,55 @@ def mix(c1, c2, t):
     return "#%02x%02x%02x" % tuple(round(x + (y - x) * t) for x, y in zip(a, z))
 
 
+def portas_udp(args):
+    """Portas do Unity para onde a ponte envia dados.
+
+    Sempre inclui --udp-port (padrao 5005) e, por padrao, tambem 5007 (o
+    adaptador "IMU da cabeca" da cena). Assim os modos EMOTIV e IMU recebem
+    com a mesma ponte. --udp-port-extra 0 desliga a porta adicional.
+    """
+    valores = [getattr(args, "udp_port", 5005)]
+    extra = getattr(args, "udp_port_extra", "5007")
+    if extra:
+        valores.extend(str(extra).split(","))
+
+    portas = []
+    for valor in valores:
+        try:
+            p = int(valor)
+        except (TypeError, ValueError):
+            continue
+        if p > 0 and p not in portas:
+            portas.append(p)
+    return portas
+
+
+def montar_status(calib_estado, conectado=False, somente_mot=False,
+                  udp_port=5005, cmd_port=CMD_PORT, mensagem_extra=""):
+    """Resposta de status enviada ao Unity quando ele manda um comando.
+
+    E independente do fluxo de dados: o menu in-game consegue mostrar se a
+    ponte esta viva e o estado da calibracao em QUALQUER modo, mesmo quando
+    o adaptador IMU daquele modo esta desligado.
+    """
+    c = calib_estado or {}
+    return {
+        "tipo": "status",
+        "ponte": True,
+        "calibAtiva": bool(c.get("ativa", False)),
+        "calibOk": bool(c.get("ok", False)),
+        "calibFase": str(c.get("fase", "")),
+        "calibInstrucao": str(c.get("instrucao", "")),
+        "calibTempo": str(c.get("tempo", "")),
+        "calibMensagem": str(c.get("mensagem", "")),
+        "cabecaConectada": bool(conectado),
+        "somenteMot": bool(somente_mot),
+        "udpPort": int(udp_port or 0),
+        "cmdPort": int(cmd_port or 0),
+        "mensagemPonte": mensagem_extra or "Ponte ativa.",
+    }
+
+
 # --- Cortex -------------------------------------------------------------------------
 
 class Cortex:
@@ -431,10 +480,25 @@ def headset_worker(q, stop, state, args):
 # --- UDP direto para o Unity --------------------------------------------------------
 
 class UdpBridge:
-    """Envia imagética (forward) e IMU (turn) separados para o Unity."""
+    """Envia imagética (forward) e IMU (turn) separados para o Unity.
 
-    def __init__(self, ip, port):
-        self.ip, self.port = ip, port
+    A cena tem dois adaptadores IMU em portas diferentes (EMOTIV=5005 e
+    IMU=5007). Enviar para as duas evita que o modo "IMU da cabeça" fique
+    mudo quando a ponte roda com a porta padrão 5005.
+    """
+
+    def __init__(self, ip, ports):
+        if isinstance(ports, int):
+            ports = [ports]
+        self.ip = ip
+        self.ports = []
+        for p in ports:
+            try:
+                p = int(p)
+            except (TypeError, ValueError):
+                continue
+            if p > 0 and p not in self.ports:
+                self.ports.append(p)
         self.seq = 0
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
@@ -474,8 +538,12 @@ class UdpBridge:
             "calibMensagem": str(c.get("mensagem", "")),
         }
         try:
-            self.sock.sendto(
-                json.dumps(obj).encode("utf-8"), (self.ip, self.port))
+            dados = json.dumps(obj).encode("utf-8")
+            for porta in self.ports:
+                try:
+                    self.sock.sendto(dados, (self.ip, porta))
+                except Exception as e:
+                    print(f"[udp] {self.ip}:{porta}: {e}")
         except Exception as e:
             print(f"[udp] {e}")
 
@@ -521,7 +589,7 @@ class App:
         self.headset_thread = None
         self.conectado = False
         self.state = SharedState(DEFAULT_MOT_COLS)
-        self.udp = UdpBridge(args.udp_ip, args.udp_port)
+        self.udp = UdpBridge(args.udp_ip, portas_udp(args))
         self.sinais = {"yaw": 1.0, "pitch": 1.0, "roll": 1.0}
         head.set_signs(**self.sinais)
 
@@ -788,6 +856,22 @@ class App:
 
             cmd = str(msg.get("cmd", "")).strip().lower()
             origem = remoto[0] if remoto else "?"
+
+            # Responde ao Unity com o estado atual (alcance + calibracao).
+            # O Unity escuta na mesma porta efemera de onde enviou, entao
+            # isso nao precisa abrir nenhuma porta extra.
+            try:
+                resposta = montar_status(
+                    self.calib_estado,
+                    conectado=self.conectado,
+                    somente_mot=getattr(self.args, "somente_mot", False),
+                    udp_port=getattr(self.args, "udp_port", 0),
+                    cmd_port=getattr(self.args, "cmd_port", CMD_PORT),
+                    mensagem_extra="Ponte ativa.")
+                sock.sendto(json.dumps(resposta).encode("utf-8"), remoto)
+            except Exception as e:
+                print(f"[cmd] falha ao responder status: {e}")
+
             if cmd in ("calibrar", "calibrar_imu", "calib", "recalibrar"):
                 print(f"[cmd] calibracao solicitada por {origem}")
                 self.q.put(("calibrar_cmd", origem))
@@ -1238,6 +1322,10 @@ def main():
     ap.add_argument("--udp-ip", default="127.0.0.1",
                     help="IP do Unity (ex.: 127.0.0.1 ou IP do Quest)")
     ap.add_argument("--udp-port", type=int, default=5005)
+    ap.add_argument("--udp-port-extra", default="5007",
+                    help="Porta(s) adicional(is) do Unity, separadas por "
+                         "virgula. Padrao 5007 para o modo 'IMU da cabeca'. "
+                         "Use 0 para desligar.")
     ap.add_argument("--cmd-port", type=int, default=CMD_PORT,
                     help="Porta UDP que recebe o botao 'Calibrar IMU' do Unity "
                          f"(padrao {CMD_PORT})")

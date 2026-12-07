@@ -5801,6 +5801,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::VRCross.Controle.CalibradorImuRemoto
   host: 
   porta: 5008
+  enviarHeartbeat: 1
+  intervaloHeartbeat: 1
+  intervaloCalibrando: 0.25
+  timeoutResposta: 3
 --- !u!1 &845943144
 GameObject:
   m_ObjectHideFlags: 0

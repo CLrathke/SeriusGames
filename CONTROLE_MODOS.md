@@ -79,7 +79,7 @@ Pode rodar o menu quantas vezes quiser: ele reaproveita o que já existe.
 | **Joystick / Controle VR** | `2` | Joystick/controle nativo + giro pelo olhar (comportamento atual). |
 | **EMOTIV** | `3` | **Somente stream `mot` (IMU), comportamento WSAD:** cabeça para baixo = W, para cima = S, olhar à esquerda = A e à direita = D. Use `emotiv_imu_to_unity.py`. |
 | **Voz** | `4` | Comandos de voz: frente, ré, esquerda, direita, parar. |
-| **IMU da cabeça** | `5` | Mesmo contrato do EMOTIV, mas na porta 5007. |
+| **IMU da cabeça** | `5` | Mesmo contrato do EMOTIV. A ponte envia para 5005 e 5007, então funciona com a ponte padrão. |
 
 Abrir/fechar o menu:
 
@@ -106,10 +106,17 @@ preservado.
 |---|---|---|
 | EMOTIV | **5005** | `ExoWorld/Bridge/emotiv_imagery_to_unity.py` (já existente) |
 | Voz | **5006** | `ExoWorld/Bridge/ponte_voz.py` (nova) |
-| IMU | **5007** | qualquer ponte que envie o JSON v4 |
+| IMU | **5007** | mesma ponte do EMOTIV |
+| Comandos (calibrar/estado) | **5008** | `emotiv_imu_to_unity.py` |
+
+A ponte EMOTIV envia os dados **para 5005 e 5007 ao mesmo tempo** (ajustável com
+`--udp-port-extra`), então os modos EMOTIV e IMU funcionam com a mesma ponte
+padrão. O adaptador do modo escolhido é o único que alimenta o `RoteadorEntrada`.
 
 Os adaptadores ficam **desligados** até o modo correspondente ser escolhido. Isso
-evita abrir portas desnecessárias e não altera o jogo atual.
+evita abrir portas desnecessárias e não altera o jogo atual. O status da ponte e
+da calibração, porém, é lido por um heartbeat na porta de comando, então
+aparece em qualquer modo.
 
 ---
 
@@ -189,21 +196,31 @@ Se um eixo estiver invertido, use as caixas **Inverter eixo** da própria ponte
 
 #### Calibração no jogo (iOS/VR), sem enxergar a janela Python
 
-A ponte escuta comandos UDP em `--cmd-port` (padrão **5008**). No jogo:
+A ponte escuta comandos UDP em `--cmd-port` (padrão **5008**) e responde ao
+mesmo endereço/porta de origem. No jogo:
 
 1. Abra o menu (`Tab` no PC ou **Start/Menu** no controle VR).
-2. Escolha **EMOTIV (3)** ou **IMU (5)**.
-3. Clique em **Calibrar IMU (cabeça)** ou tecle `C`.
-4. Siga as instruções que aparecem no próprio menu: postura neutra, virar à
-   direita/esquerda, olhar para cima/baixo e inclinar. O menu mostra a fase e o
+2. Clique em **Calibrar IMU (cabeça)** ou tecle `C`. Funciona em **qualquer
+   modo** — não precisa selecionar EMOTIV/IMU antes.
+3. O painel mostra **CALIBRAÇÃO: ONLINE/OFFLINE** e, durante a calibração, a fase e o
    tempo restante, iguais aos da janela Python.
+4. Siga as instruções: postura neutra, virar à direita/esquerda, olhar para
+   cima/baixo e inclinar.
 5. Ao terminar, a ponte salva `ExoWorld/Bridge/calibracao_imu.json` e o menu
    mostra **CALIBRAÇÃO CONCLUÍDA**.
 
-O jogo envia o comando para `127.0.0.1` e para o broadcast da rede local. Se a
-ponte estiver em outro Mac/PC, mantenha os dois na mesma rede e libere a porta
-**5008/UDP** no firewall. Para fixar um IP, preencha `host` no componente
-`CalibradorImuRemoto` (criado automaticamente no `ControleModos_Cadeira`).
+O jogo envia o comando para `127.0.0.1`, para o broadcast dirigido de cada
+interface e para o host fixo opcional. Cada destino é tentado separadamente: uma
+falha de broadcast não impede o envio para o host fixo. Se a ponte estiver em
+outro Mac/PC, mantenha os dois na mesma rede, libere a porta **5008/UDP** no
+firewall e, se necessário, preencha `host` no componente `CalibradorImuRemoto`
+(criado automaticamente no `ControleModos_Cadeira`).
+
+O menu também mostra quando o modo atual está sem dados (“EMOTIV/IMU/VOZ sem
+dados na porta …”), o que diferencia “ponte offline” de “ponte online, headset
+parado”. O rótulo **CALIBRAÇÃO:** deixa claro que o status é da ponte de
+calibração/IMU; no modo Voz, a ponte de voz (`ponte_voz.py`, UDP 5006) é
+independente.
 
 Sensibilidade (valores normalizados da IMU):
 
@@ -234,7 +251,7 @@ Se o Unity roda no PC e a ponte roda em outro computador (ou vice-versa):
    ```bat
    python ponte_voz.py --udp-ip 192.168.0.10 --udp-port 5006
    ```
-3. Libere as portas **UDP 5005, 5006 e 5007** no firewall do Windows.
+3. Libere as portas **UDP 5005, 5006, 5007 e 5008** no firewall do Windows.
 4. Os dois dispositivos precisam estar na mesma rede.
 
 ### Meta Quest: qual IP usar
