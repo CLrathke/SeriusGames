@@ -1,6 +1,6 @@
-# SeriusGames — introdução aos nossos projetos Unity
+# SeriusGames — introdução
 
-Este repositório reúne os **dois projetos Unity** que estamos desenvolvendo. A ideia é simples: clonar em qualquer computador, abrir no Unity Hub e continuar de onde paramos.
+Este repositório reúne os **dois projetos Unity** para aplicação em ambientes reais voltados a reabilitação.
 
 ## Resumo rápido
 
