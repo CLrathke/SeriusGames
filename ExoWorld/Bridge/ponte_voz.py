@@ -85,8 +85,8 @@ def contem(texto, palavras):
 COMANDOS = (
     # "back" costuma ser confundido pelo Vosk com "bat/bag/pack".
     # Essas variantes tambem sao aceitas como re.
-    ("back", ("reverse", "back", "bat", "bag", "pack", "backward",
-              "re", "volta")),
+    ("reverse", ("reverse", "back", "bat", "bag", "pack", "backward",
+                "re", "volta")),
     ("go", ("go", "forward", "avanca", "avance", "anda")),
     ("left", ("left",)),
     ("right", ("right",)),
@@ -119,7 +119,7 @@ def aplicar_comando(texto):
             # Continuo ate "stop" (mesma logica de left/right).
             estado["forward_ate"] = float("inf")
             estado["backward_ate"] = 0.0
-        elif alvo == "back":
+        elif alvo == "reverse":
             estado["backward_ate"] = float("inf")
             estado["forward_ate"] = 0.0
         elif alvo == "left":
