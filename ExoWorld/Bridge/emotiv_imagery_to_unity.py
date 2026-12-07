@@ -504,6 +504,10 @@ def headset_worker(q, stop, state, args):
                GREEN))
         q.put(("headset", True))
         if state.get_head_calib() is None:
+            # Aguarda 2 s de estabilidade antes de auto-calibrar, para não
+            # capturar o neutro enquanto o usuário ainda está colocando o
+            # headset ou olhando para a tela.
+            time.sleep(2.0)
             q.put(("auto_calib",))
 
         while not stop.is_set():
@@ -864,10 +868,10 @@ class App:
         self.last_tick = time.monotonic()
         self.cabeca_vel = 0.0
         # Foco (trava de segurança, replicado da cadeira real).
-        self.focus_value = 1.0
-        self.gate_open = True
-        self.focus_value = 0.0
-        self.gate_open = False
+        # Por padrão DESLIGADO: o usuário quer controle só pela IMU.
+        self.usar_foco = getattr(args, "usar_foco", False)
+        self.focus_value = 1.0 if not self.usar_foco else 0.0
+        self.gate_open = not self.usar_foco
         # Estados da zona neutra/histerese da cabeça (anti "cadeira andando
         # sozinha"): um por eixo, separados por tipo de saída.
         self._zona_ativa = {"yaw": False, "pitch": False}
@@ -1631,8 +1635,13 @@ class App:
                     self.cabeca_vel_pitch = msg[7] if len(msg) > 7 else 0.0
                     self.last_head = agora
                 elif msg[0] == "focus":
-                    self.focus_value = float(msg[1])
-                    self.gate_open = bool(msg[2])
+                    if self.usar_foco:
+                        self.focus_value = float(msg[1])
+                        self.gate_open = bool(msg[2])
+                    else:
+                        # Foco desligado: trava sempre aberta.
+                        self.focus_value = 1.0
+                        self.gate_open = True
                 elif msg[0] == "calib_fase":
                     _, titulo, texto, cor = msg
                     self.calib_fase.config(text=titulo, fg=cor)
@@ -1734,7 +1743,8 @@ class App:
         self.calib_estado["ok"] = bool(calibrado)
         # Trava de segurança por foco (replicado da cadeira real): a cadeira
         # só se move quando o usuário está focado. Sem foco, para.
-        if not getattr(self, "gate_open", True):
+        # Desligada por padrão (--usar-foco para ativar).
+        if self.usar_foco and not getattr(self, "gate_open", True):
             forward = False
             turn = 0.0
             cabeca = (0.0, 0.0, 0.0)
@@ -1833,12 +1843,17 @@ class App:
             text=(f"yaw {gy:+.0f}° ({lado})   pitch {gp:+.0f}°   roll {gr:+.0f}°\n"
                   f"comando p/ cadeira (só IMU): {comando}"),
             fg=GREEN if (imu_vivo and calibrado) else GRAY)
-        foco = getattr(self, "focus_value", 0.0)
-        trava = "ABERTA" if getattr(self, "gate_open", False) else "fechada"
-        cor_foco = GREEN if getattr(self, "gate_open", False) else RED
-        self.focus_txt.config(
-            text=f"Foco: {foco:.2f}  |  trava de seguranca: {trava}",
-            fg=cor_foco)
+        if getattr(self, "usar_foco", False):
+            foco = getattr(self, "focus_value", 0.0)
+            trava = "ABERTA" if getattr(self, "gate_open", False) else "fechada"
+            cor_foco = GREEN if getattr(self, "gate_open", False) else RED
+            self.focus_txt.config(
+                text=f"Foco: {foco:.2f}  |  trava de seguranca: {trava}",
+                fg=cor_foco)
+        else:
+            self.focus_txt.config(
+                text="Foco: desligado (controle só pela IMU)",
+                fg=GRAY)
 
     def close(self):
         self._fechar_listener_comandos()
@@ -1887,6 +1902,10 @@ def main():
                          "replicado da cadeira real)")
     ap.add_argument("--focus-off", type=float, default=0.35,
                     help="Foco abaixo disso fecha a trava (histerese)")
+    ap.add_argument("--usar-foco", action="store_true",
+                    help="Ativa a trava de segurança por foco (replicado da "
+                         "cadeira real). Por padrão desligado: controle só "
+                         "pela IMU.")
     ap.add_argument("--deriva-tau", type=float, default=0.0,
                     help="Constante de tempo (s) da compensação EMA de deriva. "
                          "0 = desligada (usa apenas o recentrar automático).")

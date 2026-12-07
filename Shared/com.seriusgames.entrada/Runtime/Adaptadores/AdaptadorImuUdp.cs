@@ -40,6 +40,9 @@ namespace SeriusGames.Entrada
             public bool headVivo;
             public bool vivo;
             public float quality;
+            // Trava de segurança por foco (replicado da cadeira real).
+            public float focus;
+            public bool gateOpen;
             // Estado da calibração espelhado pela ponte Python.
             public bool calibAtiva;
             public bool calibOk;
@@ -76,6 +79,8 @@ namespace SeriusGames.Entrada
         private float cabecaPitch;
         private float cabecaRoll;
         private bool temCabeca;
+        private float focusRx;
+        private bool gateOpenRx;
         private bool calibAtivaRx;
         private bool calibOkRx;
         private string calibFaseRx = "";
@@ -101,6 +106,18 @@ namespace SeriusGames.Entrada
         public bool CalibracaoOk
         {
             get { lock (trava) return calibOkRx; }
+        }
+
+        /// <summary>Valor do foco (attention) da ponte Python (0..1).</summary>
+        public float Focus
+        {
+            get { lock (trava) return focusRx; }
+        }
+
+        /// <summary>Trava de segurança por foco (replicado da cadeira real).</summary>
+        public bool GateOpen
+        {
+            get { lock (trava) return gateOpenRx; }
         }
 
         public string CalibracaoFase
@@ -165,6 +182,8 @@ namespace SeriusGames.Entrada
 
                     calibAtivaRx = p.calibAtiva;
                     calibOkRx = p.calibOk;
+                    focusRx = p.focus;
+                    gateOpenRx = p.gateOpen;
                     calibFaseRx = p.calibFase ?? "";
                     calibInstrucaoRx = p.calibInstrucao ?? "";
                     calibTempoRx = p.calibTempo ?? "";
@@ -181,6 +200,8 @@ namespace SeriusGames.Entrada
                     temCabeca = false;
                     cabecaYaw = cabecaPitch = cabecaRoll = 0f;
                     calibAtivaRx = false;
+                    focusRx = 0f;
+                    gateOpenRx = false;
                 }
             }
         }
@@ -253,6 +274,9 @@ namespace SeriusGames.Entrada
             }
 
             if (!fresco) yield break;
+            // Trava de segurança por foco: sem foco, nenhum sinal é publicado
+            // (replicado da cadeira real).
+            if (!gateOpenRx) yield break;
             if (f) yield return new SinalEntrada(id, "forward", 1f);
             if (Mathf.Abs(g) > 0.0001f) yield return new SinalEntrada(id, "turn", g);
             if (cabeca)
