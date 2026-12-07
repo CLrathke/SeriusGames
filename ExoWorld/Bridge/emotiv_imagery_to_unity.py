@@ -411,6 +411,7 @@ def headset_worker(q, stop, state, args):
     estavel_desde = None
     prev_ang = None
     inicial_recentre_feito = False
+    ESTABILIDADE = 0.5
     # Diagnóstico da imagética: amostras 'com' agregadas a cada 2 s.
     com_amostras = []
     com_desde = time.monotonic()
@@ -507,16 +508,20 @@ def headset_worker(q, stop, state, args):
                             if vel < 3.0:
                                 if estavel_desde is None:
                                     estavel_desde = now
-                                # Só recentra quando a cabeça está perto do
-                                # neutro: uma inclinação sustentada não pode
-                                # virar o novo neutro (senão o comando para).
-                                ang_mag = max(abs(ang.get(k, 0.0))
-                                              for k in ("yaw", "pitch", "roll"))
-                                near_neutral = ang_mag < 8.0
-                                # Primeira recentragem: imediata, para a cadeira
-                                # não andar nos primeiros segundos de uso.
+                                # Primeira recentragem: imediata, estabelece o
+                                # neutro inicial (evita andar no arranque).
+                                # Depois: só recentra perto do neutro (deriva),
+                                # nunca durante uma inclinação sustentada.
+                                yaw_limiar_deg = (getattr(args, "yaw_limiar", 0.20)
+                                                 * head.FAIXAS["yaw"])
+                                pitch_limiar_deg = (getattr(args, "pitch_limiar", 0.25)
+                                                    * head.FAIXAS["pitch"])
+                                would_move = (abs(ang.get("yaw", 0.0)) > yaw_limiar_deg
+                                              or abs(ang.get("pitch", 0.0)) > pitch_limiar_deg)
                                 limite = 0.0 if not inicial_recentre_feito else ESTABILIDADE
-                                if (near_neutral
+                                pode_recentrar = ((not inicial_recentre_feito)
+                                                  or (not would_move))
+                                if (pode_recentrar
                                         and (now - estavel_desde) >= limite):
                                     compensador.recentrar(ang)
                                     estavel_desde = None
@@ -1450,8 +1455,8 @@ class App:
         # na posição inclinada) — senão a cadeira para sozinha e o usuário
         # precisa reenviar o comando.
         vel = getattr(self, "cabeca_vel", 0.0)
-        near_neutral = (abs(y) < limiar_y * 1.4
-                        and abs(p) < limiar_p * 1.4)
+        near_neutral = (abs(y) < limiar_y
+                        and abs(p) < limiar_p)
         if vel < 2.0 and near_neutral:
             self._zona_ativa = {"yaw": False, "pitch": False}
             self._wsad = {"yaw": 0.0, "pitch": 0.0}
