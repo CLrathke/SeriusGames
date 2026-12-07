@@ -83,6 +83,9 @@ public static class MenuControleSetup
         cRt.anchorMin = Vector2.zero; cRt.anchorMax = Vector2.one;
         cRt.offsetMin = new Vector2(12, 4); cRt.offsetMax = new Vector2(-30, -4);
         dd.captionText = caption;
+        dd.ClearOptions();
+        dd.AddOptions(new System.Collections.Generic.List<string> { "Teclado / XR", "IMU (UDP)", "Voz", "Joystick USB" });
+        dd.value = 0;
 
         // Botão confirmar
         var btnGO = new GameObject("BotaoConfirmar");
