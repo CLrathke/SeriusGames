@@ -411,7 +411,7 @@ def headset_worker(q, stop, state, args):
     estavel_desde = None
     prev_ang = None
     inicial_recentre_feito = False
-    ESTABILIDADE = 0.5
+    ESTABILIDADE = 2.0
     # Diagnóstico da imagética: amostras 'com' agregadas a cada 2 s.
     com_amostras = []
     com_desde = time.monotonic()
@@ -1723,9 +1723,9 @@ def main():
     ap.add_argument("--somente-mot", action="store_true",
                     help="Usa apenas o stream 'mot' (IMU), como controle_imu.py; "
                          "nao inscreve nem usa imagetica ('com')")
-    ap.add_argument("--pitch-limiar", type=float, default=0.25,
+    ap.add_argument("--pitch-limiar", type=float, default=0.12,
                     help="WSAD: inclinacao para ativar W/S (0.25 ~= 5 graus)")
-    ap.add_argument("--yaw-limiar", type=float, default=0.20,
+    ap.add_argument("--yaw-limiar", type=float, default=0.10,
                     help="WSAD: olhar para o lado para ativar A/D (0.20 ~= 9 graus)")
     ap.add_argument("--auto-conectar", action="store_true",
                     help="Conecta ao Cortex e calibra a IMU automaticamente")

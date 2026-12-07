@@ -134,8 +134,8 @@ public static class ConfigurarControleCompleto
 
         // EMOTIV (imagética): o "push" da imagética move para frente.
         // O yaw calibrado da cabeça gira; a imagética não gera giro.
-        Add(perfil, "EMOTIV", "forward", AcaoEntrada.MovimentoY, 1f, 0.15f, false);
-        Add(perfil, "EMOTIV", "yaw", AcaoEntrada.Giro, 1f, 0.20f, false);
+        Add(perfil, "EMOTIV", "forward", AcaoEntrada.MovimentoY, 1.3f, 0.08f, false);
+        Add(perfil, "EMOTIV", "yaw", AcaoEntrada.Giro, 1.2f, 0.08f, false);
 
         // Voz: comandos pontuais da ponte_voz.py.
         Add(perfil, "Voz", "forward", AcaoEntrada.MovimentoY, 1f, 0.10f, false);
@@ -147,8 +147,8 @@ public static class ConfigurarControleCompleto
         // EMOTIV (só IMU): usa apenas a cabeça, sem imagética.
         // pitch = frente/ré; yaw = girar. Funciona com --somente-mot e
         // com a ponte completa (que envia pitch/yaw calibrados).
-        Add(perfil, "IMU", "pitch", AcaoEntrada.MovimentoY, 1f, 0.20f, false);
-        Add(perfil, "IMU", "yaw", AcaoEntrada.Giro, 1f, 0.20f, false);
+        Add(perfil, "IMU", "pitch", AcaoEntrada.MovimentoY, 1.3f, 0.05f, false);
+        Add(perfil, "IMU", "yaw", AcaoEntrada.Giro, 1.2f, 0.08f, false);
 
         // Joystick modular opcional.
         Add(perfil, "Joystick", "axisY", AcaoEntrada.MovimentoY, 1f, 0.12f, false);

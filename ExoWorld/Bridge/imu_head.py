@@ -39,7 +39,7 @@ EIXOS = ("pitch", "yaw", "roll")
 
 # Faixas em graus que correspondem aos multiplicadores do CameraHeightFix.cs.
 # Assim 10° de cabeça geram 10° de câmera (relação 1:1).
-FAIXAS = {"yaw": 45.0, "pitch": 20.0, "roll": 20.0}
+FAIXAS = {"yaw": 25.0, "pitch": 10.0, "roll": 15.0}
 
 # Sinais aplicados antes de normalizar. A referência oficial usa these
 # componentes cruas; o sinal é ajustado para a convenção do Unity, onde
