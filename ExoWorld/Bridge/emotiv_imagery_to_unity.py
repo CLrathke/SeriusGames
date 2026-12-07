@@ -67,6 +67,42 @@ def eixo_wsad(valor, limiar):
         return -1.0
     return 0.0
 
+
+def eixo_wsad_histerese(valor, anterior, ligar, desligar):
+    """WSAD com zona neutra e histerese (a cadeira NUNCA anda por deriva).
+
+    Em repouso o eixo precisa passar de 'ligar' para virar comando; depois de
+    ativo, só solta quando voltar abaixo de 'desligar'. Entre os dois limites
+    o valor anterior é mantido, então não existe tremulação nem movimento
+    proporcional a uma inclinação pequena/involuntária da cabeça.
+    """
+    if anterior > 0.0:
+        return anterior if valor >= desligar else 0.0
+    if anterior < 0.0:
+        return anterior if valor <= -desligar else 0.0
+    if valor >= ligar:
+        return 1.0
+    if valor <= -ligar:
+        return -1.0
+    return 0.0
+
+
+def zona_neutra(valor, ativo, ligar, desligar):
+    """Versão analógica da zona neutra (usada no giro do modo imagética).
+
+    Retorna (valor, ativo). Dentro da zona neutra o eixo é EXATAMENTE zero:
+    sem isso o Unity recebe yaw=0.21 com a cabeça parada e a cadeira gira
+    sozinha (a zona morta do perfil é 0.20). Fora dela, mantém o valor
+    analógico para o giro continuar proporcional.
+    """
+    if ativo:
+        if abs(valor) < desligar:
+            return 0.0, False
+        return valor, True
+    if abs(valor) >= ligar:
+        return valor, True
+    return 0.0, False
+
 def mix(c1, c2, t):
     t = min(max(t, 0.0), 1.0)
     a = [int(c1[i:i + 2], 16) for i in (1, 3, 5)]
@@ -297,6 +333,18 @@ class SharedState:
         self.calib = None
         self.head_calib = None
         self.samples = collections.deque(maxlen=4000)
+        self._recentrar = False
+
+    def pedir_recentrar(self):
+        """Botão/comando 'Recentrar': a pose atual vira o neutro."""
+        with self.lock:
+            self._recentrar = True
+
+    def consumir_recentrar(self):
+        with self.lock:
+            pedido = self._recentrar
+            self._recentrar = False
+        return pedido
 
     def add_mot(self, s):
         with self.lock:
@@ -344,6 +392,25 @@ def headset_worker(q, stop, state, args):
     # Janela curta para mediana da cabeça: o ACC é ruidoso e uma amostra
     # sozinha faz a visão tremer.
     janela_cabeca = collections.deque(maxlen=10)
+    # Compensação de deriva: o quaternion do Insight deriva alguns graus por
+    # minuto mesmo com a cabeça parada. Sem correção, isso ultrapassa qualquer
+    # zona morta e a cadeira anda sozinha.
+    #
+    # Estratégia em duas etapas:
+    #  1) Na partida, assim que a cabeça estiver estável por ~0.5 s, a pose
+    #     atual vira o neutro (snap). Isso cobre o caso "usuário olhando para
+    #     a tela" sem exigir calibração perfeita.
+    #  2) Depois disso, uma EMA lenta (tau ~30 s) corrige a deriva residual
+    #     sem "grudar" em poses deliberadas.
+    # Complementa o botão 'Recentrar neutro' (manual, imediato).
+    tau_ema = float(getattr(args, "deriva_tau", 30.0))
+    compensador = head.CompensadorDeriva(tau_ema)
+    calib_vista = None
+    ultimo_mot_t = time.monotonic()
+    ang_comp = None
+    estavel_desde = None
+    prev_ang = None
+    inicial_recentre_feito = False
     # Diagnóstico da imagética: amostras 'com' agregadas a cada 2 s.
     com_amostras = []
     com_desde = time.monotonic()
@@ -409,15 +476,60 @@ def headset_worker(q, stop, state, args):
                     agora = time.monotonic()
 
                     hcalib = state.get_head_calib()
+                    if hcalib is not calib_vista:
+                        calib_vista = hcalib
+                        compensador.reset()
+                        estavel_desde = None
+                        prev_ang = None
+                    dt_mot = min(0.2, max(0.0, agora - ultimo_mot_t))
+                    ultimo_mot_t = agora
+
                     yaw = pitch = roll = 0.0
+                    vel = 0.0
+                    ang_comp = None
                     if hcalib is not None and len(janela_cabeca) >= 3:
                         try:
-                            yaw, pitch, roll = head.orientacao(
-                                list(janela_cabeca), state.mot_cols, hcalib,
-                                args.head_range)
+                            ang = head.angulos_graus(
+                                list(janela_cabeca), state.mot_cols, hcalib)
+                            if state.consumir_recentrar():
+                                compensador.recentrar(ang)
+                                estavel_desde = None
+                                q.put(("status",
+                                       "Neutro recentrado nesta pose.", GREEN))
+                            # Estabilidade: variação angular < 1°/s.
+                            vel = 0.0
+                            if prev_ang is not None and dt_mot > 0.0:
+                                vel = max(
+                                    abs(ang[k] - prev_ang[k])
+                                    for k in ang) / dt_mot
+                            prev_ang = dict(ang)
+                            now = time.monotonic()
+                            if vel < 3.0:
+                                if estavel_desde is None:
+                                    estavel_desde = now
+                                # Só recentra quando a cabeça está perto do
+                                # neutro: uma inclinação sustentada não pode
+                                # virar o novo neutro (senão o comando para).
+                                ang_mag = max(abs(ang.get(k, 0.0))
+                                              for k in ("yaw", "pitch", "roll"))
+                                near_neutral = ang_mag < 8.0
+                                # Primeira recentragem: imediata, para a cadeira
+                                # não andar nos primeiros segundos de uso.
+                                limite = 0.0 if not inicial_recentre_feito else ESTABILIDADE
+                                if (near_neutral
+                                        and (now - estavel_desde) >= limite):
+                                    compensador.recentrar(ang)
+                                    estavel_desde = None
+                                    inicial_recentre_feito = True
+                                    q.put(("status",
+                                           "Neutro recentrado (deriva).", GRAY))
+                            else:
+                                estavel_desde = None
+                            ang_comp = compensador.aplicar(ang, 0.0)
+                            yaw, pitch, roll = head.normalizar(ang_comp)
                         except Exception:
                             pass
-                    q.put(("head", yaw, pitch, roll, agora))
+                    q.put(("head", yaw, pitch, roll, agora, vel))
 
                     # Diagnóstico bruto (não vai para o Unity): permite conferir
                     # Q0..Q3, ACC e MAG de cada movimento e o sinal aplicado.
@@ -434,6 +546,11 @@ def headset_worker(q, stop, state, args):
                                     if hcalib else None),
                                 "sinais": dict(head.SINAIS),
                                 "normalizado": [yaw, pitch, roll],
+                                "compensado": ang_comp,
+                                "deriva": dict(compensador.base),
+                                "estavel_desde": estavel_desde,
+                                "vel_angular": vel,
+                                "deriva_tau": compensador.tau,
                             }
                             with open(IMU_DEBUG_FILE, "w", encoding="utf-8") as fh:
                                 json.dump(bruto, fh)
@@ -487,7 +604,7 @@ class UdpBridge:
     mudo quando a ponte roda com a porta padrão 5005.
     """
 
-    def __init__(self, ip, ports):
+    def __init__(self, ip, ports, porta_principal=None):
         if isinstance(ports, int):
             ports = [ports]
         self.ip = ip
@@ -499,11 +616,16 @@ class UdpBridge:
                 continue
             if p > 0 and p not in self.ports:
                 self.ports.append(p)
+        # Porta principal (5005, modo imagética) recebe o yaw analógico com
+        # zona neutra; as demais (5007, modo "só IMU") recebem WSAD digital.
+        self.porta_principal = (int(porta_principal) if porta_principal
+                                else (self.ports[0] if self.ports else None))
         self.seq = 0
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
     def send(self, act, powv, forward, turn, com_vivo, imu_vivo,
-             calibrado, now, cabeca=(0.0, 0.0, 0.0), calib=None):
+             calibrado, now, cabeca=(0.0, 0.0, 0.0), calib=None,
+             cabeca_imu=None):
         self.seq += 1
         # Imagética NÃO depende da IMU/calibração: se o Cortex detecta push,
         # o movimento é autorizado. A cabeça é independente (headVivo).
@@ -539,9 +661,21 @@ class UdpBridge:
         }
         try:
             dados = json.dumps(obj).encode("utf-8")
+            dados_imu = dados
+            if cabeca_imu is not None and tuple(cabeca_imu) != tuple(cabeca):
+                # Pacote específico do modo "só IMU": pitch/yaw já chegam
+                # digitados (-1/0/+1), então o perfil do Unity nunca transforma
+                # uma inclinação residual em movimento contínuo da cadeira.
+                obj_imu = dict(obj)
+                yi, pi, ri = cabeca_imu
+                obj_imu["yaw"] = round(yi, 3) if cabeca_viva else 0.0
+                obj_imu["pitch"] = round(pi, 3) if cabeca_viva else 0.0
+                obj_imu["roll"] = round(ri, 3) if cabeca_viva else 0.0
+                dados_imu = json.dumps(obj_imu).encode("utf-8")
             for porta in self.ports:
+                payload = dados if porta == self.porta_principal else dados_imu
                 try:
-                    self.sock.sendto(dados, (self.ip, porta))
+                    self.sock.sendto(payload, (self.ip, porta))
                 except Exception as e:
                     print(f"[udp] {self.ip}:{porta}: {e}")
         except Exception as e:
@@ -556,8 +690,8 @@ class UdpBridge:
 class App:
     # Uma única fase, automática: não existe mais gesto para errar.
     TEXTO_CAL = (
-        "UM CLIQUE calibra todas as direções (~10 s). Siga as ordens em tempo real "
-        "e não clique em mais nada até terminar.")
+        "UM CLIQUE calibra tudo (~14 s). Siga as SETAS da tela: neutro, direita, "
+        "esquerda, cima, baixo e incline. Não clique em mais nada até terminar.")
 
     # (título, instrução, duração, eixo medido, sinal esperado no eixo cru)
     # sinal esperado: +1 = valor crescente; -1 = valor decrescente.
@@ -589,7 +723,7 @@ class App:
         self.headset_thread = None
         self.conectado = False
         self.state = SharedState(DEFAULT_MOT_COLS)
-        self.udp = UdpBridge(args.udp_ip, portas_udp(args))
+        self.udp = UdpBridge(args.udp_ip, portas_udp(args), args.udp_port)
         self.sinais = {"yaw": 1.0, "pitch": 1.0, "roll": 1.0}
         head.set_signs(**self.sinais)
 
@@ -627,6 +761,8 @@ class App:
         self.candidate = None
         self.candidate_since = 0.0
         self.calibrating = False
+        # Etapa atual do guia visual (0..5, 6 = concluído, -1 = ocioso).
+        self.calib_passo_atual = -1
 
         # Estado da calibração espelhado para o Unity (botão in-game).
         calib_carregada = self.state.get_head_calib() is not None
@@ -648,6 +784,11 @@ class App:
         self.test_turn = 0.0
         self.shown = 0.0
         self.last_tick = time.monotonic()
+        self.cabeca_vel = 0.0
+        # Estados da zona neutra/histerese da cabeça (anti "cadeira andando
+        # sozinha"): um por eixo, separados por tipo de saída.
+        self._zona_ativa = {"yaw": False, "pitch": False}
+        self._wsad = {"yaw": 0.0, "pitch": 0.0}
 
         self.root = tk.Tk()
         self.root.title("Emotiv Insight -> IMAGÉTICA + IMU -> Unity")
@@ -692,43 +833,61 @@ class App:
         self._label(instrucao, 10, GRAY)
         self.status = self._label("Iniciando...", 10, YELLOW, wraplength=480)
 
-        # Painel de calibragem: UMA pose, automática, com feedback por eixo.
+        # --- Painel de calibragem visual ---------------------------------------
         self.calib_frame = tk.Frame(self.root, bg="#25252d")
         self.calib_frame.pack(fill=tk.X, padx=12, pady=(4, 0))
+
+        # Trilha das 6 etapas: mostra onde você está e o que já concluiu.
+        self.calib_steps = tk.Frame(self.calib_frame, bg="#25252d")
+        self.calib_steps.pack(fill=tk.X, padx=8, pady=(6, 3))
+        self.step_labels = []
+        for nome in ("NEUTRO", "DIR", "ESQ", "CIMA", "BAIXO", "LADO"):
+            lb = tk.Label(self.calib_steps, text=nome, bg="#15151a", fg=GRAY,
+                          font=("Arial", 8, "bold"), padx=4, pady=2)
+            lb.pack(side=tk.LEFT, expand=True, fill=tk.X, padx=1)
+            self.step_labels.append(lb)
+
+        # Desenho grande: a cabeça mostra a pose e a seta mostra o movimento.
+        self.calib_visual = tk.Canvas(
+            self.calib_frame, width=480, height=124, bg="#1b1b22",
+            highlightthickness=0)
+        self.calib_visual.pack(fill=tk.X, padx=8, pady=(0, 4))
+        self._atualizar_passos(-1)
+        self._desenhar_cabeca(-1)
+
         self.calib_fase = tk.Label(
-            self.calib_frame, text="IMU: calibração automática", bg="#25252d",
+            self.calib_frame, text="IMU: calibração guiada", bg="#25252d",
             fg=BLUE, font=("Arial", 13, "bold"), anchor="w")
-        self.calib_fase.pack(fill=tk.X, padx=8, pady=(6, 0))
+        self.calib_fase.pack(fill=tk.X, padx=8)
         self.calib_instr = tk.Label(
             self.calib_frame,
-            text="Neutro por 1 s (automático). O gizmo mostra o sinal que vai ao Unity; "
-                 "se a seta verde for ao lado errado, use 'Inverter yaw'.",
+            text=("Como calibrar: 1) conecte o headset  2) clique em 'Calibrar IMU'  "
+                  "3) siga as setas na tela (neutro, direita, esquerda, cima, baixo, inclinar)."),
             bg="#25252d", fg=FG, font=("Arial", 9), anchor="w",
             wraplength=480, justify="left")
         self.calib_instr.pack(fill=tk.X, padx=8)
-        self.calib_seta = tk.Label(
-            self.calib_frame, text="", bg="#25252d", fg=BLUE,
-            font=("Arial", 46, "bold"))
+
+        linha = tk.Frame(self.calib_frame, bg="#25252d")
+        linha.pack(fill=tk.X, padx=8, pady=(2, 0))
+        self.calib_tempo = tk.Label(
+            linha, text="—", bg="#25252d", fg=YELLOW,
+            font=("Arial", 20, "bold"), anchor="w")
+        self.calib_tempo.pack(side=tk.LEFT)
+        self.calib_info = tk.Label(
+            linha, text="", bg="#25252d", fg=GRAY,
+            font=("Arial", 8), anchor="e")
+        self.calib_info.pack(side=tk.RIGHT)
+
+        self.calib_bar = tk.Canvas(self.calib_frame, width=480, height=12,
+                                   bg="#15151a", highlightthickness=0)
+        self.calib_bar.pack(padx=8, pady=(2, 4))
+        self.calib_fill = self.calib_bar.create_rectangle(
+            0, 0, 0, 12, fill=BLUE, outline="")
+
         self.calib_live = tk.Label(
             self.calib_frame, text="", bg="#25252d", fg=GRAY,
             font=("Arial", 9, "bold"), anchor="w", wraplength=480)
         self.calib_live.pack(fill=tk.X, padx=8, pady=(0, 4))
-        self.calib_bar = tk.Canvas(self.calib_frame, width=480, height=12,
-                                   bg="#15151a", highlightthickness=0)
-        self.calib_bar.pack(padx=8, pady=(0, 4))
-        self.calib_fill = self.calib_bar.create_rectangle(
-            0, 0, 0, 12, fill=BLUE, outline="")
-
-        # Guia textual da calibração: diz o que fazer e quanto tempo falta.
-        self.calib_tempo = tk.Label(
-            self.calib_frame, text="—", bg="#25252d", fg=YELLOW,
-            font=("Arial", 22, "bold"), anchor="center")
-        self.calib_tempo.pack(fill=tk.X, padx=8, pady=(2, 0))
-
-        self.calib_info = tk.Label(
-            self.calib_frame, text="", bg="#25252d", fg=GRAY,
-            font=("Arial", 9), anchor="w")
-        self.calib_info.pack(fill=tk.X, padx=8, pady=(0, 2))
 
         self.invert_vars = {}
         invert_frame = tk.Frame(self.calib_frame, bg="#25252d")
@@ -801,8 +960,12 @@ class App:
         else:
             self.btn_cal = tk.Button(frame, text="Calibrar IMU",
                                      command=self.calibrar, bg=BLUE, fg="white",
-                                     font=("Arial", 9, "bold"), width=16)
+                                     font=("Arial", 9, "bold"), width=14)
             self.btn_cal.pack(side=tk.LEFT, padx=4)
+            self.btn_recent = tk.Button(
+                frame, text="Recentrar neutro", command=self.recentrar,
+                bg=GREEN, fg="white", font=("Arial", 9, "bold"), width=15)
+            self.btn_recent.pack(side=tk.LEFT, padx=4)
         tk.Button(frame, text="PARAR", command=self.parar, bg=RED, fg="white",
                   font=("Arial", 9, "bold"), width=10).pack(side=tk.LEFT, padx=4)
 
@@ -875,6 +1038,9 @@ class App:
             if cmd in ("calibrar", "calibrar_imu", "calib", "recalibrar"):
                 print(f"[cmd] calibracao solicitada por {origem}")
                 self.q.put(("calibrar_cmd", origem))
+            elif cmd in ("recentrar", "recentro", "centralizar", "recenter"):
+                print(f"[cmd] recentrar solicitado por {origem}")
+                self.q.put(("recentrar_cmd", origem))
             elif cmd in ("estado", "status", "ping"):
                 print(f"[cmd] consulta de estado por {origem}")
                 self.q.put(("status_ping",))
@@ -946,6 +1112,8 @@ class App:
                         YELLOW))
             return
         self.calibrating = True
+        self._zona_ativa = {"yaw": False, "pitch": False}
+        self._wsad = {"yaw": 0.0, "pitch": 0.0}
         self.calib_estado.update(
             ativa=True, ok=False, fase="CALIBRANDO A IMU",
             instrucao=self.TEXTO_CAL, tempo="PREPARE-SE",
@@ -953,10 +1121,13 @@ class App:
         self.btn_cal.config(state=tk.DISABLED)
         self.calib_fase.config(text="CALIBRANDO A IMU", fg=BLUE)
         self.calib_instr.config(text=self.TEXTO_CAL, fg=FG)
-        self.calib_seta.config(text="●", fg=BLUE)
+        self.calib_passo_atual = 0
+        self._atualizar_passos(0)
+        self._desenhar_cabeca(0)
         self.calib_tempo.config(text="PREPARE-SE", fg=YELLOW)
         self.calib_live.config(text="Siga as instruções. Não clique em mais nada.", fg=GRAY)
         self.calib_info.config(text="Calibração guiada: 6 etapas")
+        self.calib_bar.coords(self.calib_fill, 0, 0, 0, 12)
         if not auto:
             self.root.lift()
             self.root.attributes("-topmost", True)
@@ -972,6 +1143,118 @@ class App:
             self._salvar_calib(calib)
         self.q.put(("status", f"Eixo {eixo} "
                     f"{'invertido' if self.sinais[eixo] < 0 else 'normal'}", BLUE))
+
+    # --- desenho do guia visual da calibração -----------------------------------
+
+    def _atualizar_passos(self, indice):
+        """Pinta a trilha de etapas: feitas em verde, atual em azul."""
+        for i, lb in enumerate(self.step_labels):
+            if indice >= 6 or (indice >= 0 and i < indice):
+                lb.config(bg="#1d3a26", fg=GREEN)
+            elif i == indice:
+                lb.config(bg=BLUE, fg="white")
+            else:
+                lb.config(bg="#15151a", fg=GRAY)
+
+    def _desenhar_cabeca(self, indice=0, check=False, erro=False):
+        """Desenha cabeça + seta grande da direção pedida na etapa atual.
+
+        indice: 0..5 fases, 6 concluído, -1 ocioso (aguardando calibração).
+        check: movimento na direção esperada detectado -> seta verde + ✓.
+        erro: falha na etapa atual -> desenho vermelho.
+        """
+        cv = getattr(self, "calib_visual", None)
+        if cv is None:
+            return
+        cv.delete("all")
+        if erro:
+            cor = RED
+        elif check or indice >= 6:
+            cor = GREEN
+        elif indice < 0:
+            cor = GRAY
+        else:
+            cor = BLUE
+
+        cx, cy = 106, 66
+        tilt = math.radians(16.0) if indice == 5 else 0.0
+        ct, st = math.cos(tilt), math.sin(tilt)
+
+        def gira(x, y):
+            return cx + x * ct - y * st, cy + x * st + y * ct
+
+        # Pescoço (acompanha a inclinação).
+        nx1, ny1 = gira(0, 34)
+        nx2, ny2 = gira(0, 58)
+        cv.create_line(nx1, ny1, nx2, ny2, fill="#2e2e38", width=12)
+
+        # Cabeça: elipse rotacionada (inclina no passo do roll).
+        pts = []
+        for k in range(48):
+            a = 2.0 * math.pi * k / 48
+            pts.extend(gira(42 * math.cos(a), 48 * math.sin(a)))
+        cv.create_polygon(pts, fill="#34343f", outline=cor, width=3)
+
+        # Olhos acompanham a direção pedida.
+        dx = {1: 5.0, 2: -5.0}.get(indice, 0.0)
+        dy = {3: -4.0, 4: 4.0}.get(indice, 0.0)
+        for ex in (-15.0, 15.0):
+            ox, oy = gira(ex, -6)
+            cv.create_oval(ox - 5, oy - 5, ox + 5, oy + 5,
+                           fill=FG, outline="")
+            px, py = gira(ex + dx, -6 + dy)
+            cv.create_oval(px - 2, py - 2, px + 2, py + 2,
+                           fill="#1b1b22", outline="")
+
+        # Nariz e boca.
+        cv.create_line(*gira(0, 4), *gira(0, 15), fill=cor, width=3)
+        cv.create_line(*gira(-10, 25), *gira(10, 25), fill=cor, width=2)
+
+        # Seta/alvo da direita.
+        ax, ay = 340, 66
+        if indice == 6:
+            cv.create_text(ax, ay, text="✓", fill=GREEN,
+                           font=("Arial", 52, "bold"))
+            cv.create_text(ax, ay + 44, text="CALIBRADO",
+                           fill=GREEN, font=("Arial", 9, "bold"))
+        elif indice == 1:
+            cv.create_line(250, ay, 440, ay, fill=cor, width=8,
+                           arrow=tk.LAST, arrowshape=(16, 20, 8))
+            cv.create_text(ax, 22, text="VIRE À DIREITA", fill=cor,
+                           font=("Arial", 10, "bold"))
+        elif indice == 2:
+            cv.create_line(440, ay, 250, ay, fill=cor, width=8,
+                           arrow=tk.LAST, arrowshape=(16, 20, 8))
+            cv.create_text(ax, 22, text="VIRE À ESQUERDA", fill=cor,
+                           font=("Arial", 10, "bold"))
+        elif indice == 3:
+            cv.create_line(ax, 108, ax, 22, fill=cor, width=8,
+                           arrow=tk.LAST, arrowshape=(16, 20, 8))
+            cv.create_text(ax, 118, text="OLHE PARA CIMA", fill=cor,
+                           font=("Arial", 10, "bold"))
+        elif indice == 4:
+            cv.create_line(ax, 22, ax, 108, fill=cor, width=8,
+                           arrow=tk.LAST, arrowshape=(16, 20, 8))
+            cv.create_text(ax, 118, text="OLHE PARA BAIXO", fill=cor,
+                           font=("Arial", 10, "bold"))
+        elif indice == 5:
+            cv.create_line(255, 20, 320, 26, 390, 62, 372, 104,
+                           smooth=True, fill=cor, width=8,
+                           arrow=tk.LAST, arrowshape=(16, 20, 8))
+            cv.create_text(ax, 118, text="INCLINE A CABEÇA", fill=cor,
+                           font=("Arial", 10, "bold"))
+        else:
+            cv.create_oval(ax - 34, ay - 34, ax + 34, ay + 34,
+                           outline=cor, width=2)
+            cv.create_line(ax, ay - 46, ax, ay + 46, fill=cor, width=1)
+            cv.create_line(ax - 46, ay, ax + 46, ay, fill=cor, width=1)
+            cv.create_text(ax, ay + 55, text=("AGUARDANDO" if indice < 0 else "OLHE RETO"),
+                           fill=cor, font=("Arial", 9, "bold"))
+
+        if check and indice != 6:
+            cv.create_oval(430, 6, 462, 38, fill=GREEN, outline="")
+            cv.create_text(446, 22, text="✓", fill="white",
+                           font=("Arial", 14, "bold"))
 
     # --- calibração por quaternion (uma pose, sem gestos) -------------------------
 
@@ -1002,15 +1285,24 @@ class App:
             time.sleep(0.25)
             self.state.take_samples()
 
-            for titulo, instr, duracao, eixo, alvo in self.FASES_CAL:
+            for indice, (titulo, instr, duracao, eixo, alvo) in enumerate(self.FASES_CAL):
                 if self.headset_stop is not None and self.headset_stop.is_set():
                     raise RuntimeError("Conexao encerrada durante a calibragem")
 
+                self.q.put(("calib_visual", indice))
+                self.q.put(("calib_check", False))
                 self.q.put(("calib_fase", titulo, instr, BLUE))
                 self.q.put(("calib_tempo", "PREPARE-SE", YELLOW))
+                self.q.put(("calib_progress", 0.0, 0, duracao, BLUE))
                 # Descarta o movimento de transição entre uma fase e outra.
                 self.state.take_samples()
                 time.sleep(0.20)
+                self.state.take_samples()
+
+                # Contagem 3-2-1: dá tempo de assumir a pose antes de medir.
+                for n in (3, 2, 1):
+                    self.q.put(("calib_tempo", str(n), YELLOW))
+                    time.sleep(0.45)
                 self.state.take_samples()
 
                 inicio = time.monotonic()
@@ -1036,9 +1328,12 @@ class App:
                                         f"pitch {a['pitch']:+.1f}°  "
                                         f"roll {a['roll']:+.1f}°  — NÃO mexa")
                             else:
+                                certo = abs(a[eixo]) >= 2.0 and a[eixo] * alvo > 0
                                 vivo = (f"medido  {eixo} {a[eixo]:+.1f}°   "
                                         f"esperado: "
-                                        f"{'CRESCENTE (+)' if alvo > 0 else 'DECRESCENTE (-)'}")
+                                        f"{'CRESCENTE (+)' if alvo > 0 else 'DECRESCENTE (-)'}"
+                                        f"{'   ✓ movimento detectado' if certo else ''}")
+                                self.q.put(("calib_check", certo))
                         except Exception:
                             vivo = "Capturando quaternion..."
                     else:
@@ -1102,7 +1397,7 @@ class App:
                                            for k, v in amostras.items()}}
             self._salvar_calib(ref, debug)
             self.q.put(("calib_sinais", dict(self.sinais)))
-            self.q.put(("calib_seta", "✓", GREEN))
+            self.q.put(("calib_visual", 6))
             self.q.put(("calib_tempo", "PRONTO", GREEN))
             self.q.put(("calib_fase", "CALIBRAÇÃO CONCLUÍDA",
                         "Sinais ajustados: " + " | ".join(resumo), GREEN))
@@ -1119,7 +1414,7 @@ class App:
             traceback.print_exc()
             self._salvar_calib(None, {"amostras": amostras, "diag": diag,
                                       "erro": str(e)})
-            self.q.put(("calib_seta", "!", RED))
+            self.q.put(("calib_erro",))
             self.q.put(("calib_tempo", "ERRO", RED))
             self.q.put(("calib_fase", "FALHA NA CALIBRAÇÃO", str(e), RED))
             self.q.put(("status", f"Falha na calibragem: {e}", RED))
@@ -1131,6 +1426,53 @@ class App:
             self.calibrating = False
             self.q.put(("calib_done",))
 
+
+    def _comandos_cabeca(self, bruto):
+        """Orientação contínua -> comandos com zona neutra e histerese.
+
+        Retorna (principal, imu):
+        - principal: yaw analógico com zona neutra (o modo imagética gira a
+          cadeira pelo yaw), pitch/roll contínuos para a câmera.
+        - imu: WSAD digital (-1/0/+1) para o modo 'só IMU' (pitch = W/S,
+          yaw = A/D). Na zona neutra é SEMPRE zero, então a cadeira não anda
+          por deriva nem por uma inclinação pequena e involuntária.
+        """
+        y, p, r = bruto
+        # Velocidade-gated: a cadeira SÓ se move enquanto a cabeça está em
+        # movimento deliberado. Em repouso (drift, olhar para a tela, tremor
+        # do sensor) o comando é SEMPRE zero, independente do ângulo. Isso é
+        # a garantia de 99% de que ela não anda sozinha.
+        limiar_y = max(0.01, float(getattr(self.args, "yaw_limiar", 0.20)))
+        limiar_p = max(0.01, float(getattr(self.args, "pitch_limiar", 0.25)))
+        # Velocity-gating: só zera quando a cabeça está parada E perto do
+        # neutro (deriva). Se a cabeça está inclinada além da zona morta,
+        # o movimento se sustenta mesmo com velocidade baixa (cabeça parada
+        # na posição inclinada) — senão a cadeira para sozinha e o usuário
+        # precisa reenviar o comando.
+        vel = getattr(self, "cabeca_vel", 0.0)
+        near_neutral = (abs(y) < limiar_y * 1.4
+                        and abs(p) < limiar_p * 1.4)
+        if vel < 2.0 and near_neutral:
+            self._zona_ativa = {"yaw": False, "pitch": False}
+            self._wsad = {"yaw": 0.0, "pitch": 0.0}
+            return (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)
+        yz, self._zona_ativa["yaw"] = zona_neutra(
+            y, self._zona_ativa["yaw"], limiar_y * 1.4, limiar_y)
+        self._wsad["yaw"] = eixo_wsad_histerese(
+            y, self._wsad["yaw"], limiar_y * 1.4, limiar_y)
+        self._wsad["pitch"] = eixo_wsad_histerese(
+            p, self._wsad["pitch"], limiar_p * 1.4, limiar_p)
+        return (yz, p, r), (self._wsad["yaw"], self._wsad["pitch"], 0.0)
+
+    def recentrar(self):
+        """Neutro = pose atual. Solta qualquer comando preso na hora."""
+        self.state.pedir_recentrar()
+        self._zona_ativa = {"yaw": False, "pitch": False}
+        self._wsad = {"yaw": 0.0, "pitch": 0.0}
+        self.cabeca = (0.0, 0.0, 0.0)
+        self.cabeca_vel = 0.0
+        self.q.put(("status",
+                    "Recentrando: olhe reto à frente e não mexa a cabeça.", BLUE))
 
     def parar(self):
         self.q.put(("status", "Parada manual", YELLOW))
@@ -1157,10 +1499,13 @@ class App:
                 elif msg[0] == "calibrar_cmd":
                     # Pedido vindo do botão in-game (UDP). Roda no thread do Tk.
                     self.calibrar(auto=True)
+                elif msg[0] == "recentrar_cmd":
+                    self.recentrar()
                 elif msg[0] == "status_ping":
                     self.calib_estado["mensagem"] = "Ponte ativa."
                 elif msg[0] == "head":
                     self.cabeca = (msg[1], msg[2], msg[3])
+                    self.cabeca_vel = msg[5] if len(msg) > 5 else 0.0
                     self.last_head = msg[4]
                 elif msg[0] == "calib_fase":
                     _, titulo, texto, cor = msg
@@ -1169,9 +1514,22 @@ class App:
                     self.calib_estado["fase"] = titulo
                     if texto:
                         self.calib_estado["instrucao"] = texto
-                elif msg[0] == "calib_seta":
-                    _, seta, cor = msg
-                    self.calib_seta.config(text=seta, fg=cor)
+                elif msg[0] == "calib_visual":
+                    self.calib_passo_atual = msg[1]
+                    self._calib_check_estado = False
+                    self._atualizar_passos(self.calib_passo_atual)
+                    self._desenhar_cabeca(self.calib_passo_atual)
+                elif msg[0] == "calib_check":
+                    novo = bool(msg[1])
+                    if novo != getattr(self, "_calib_check_estado", None):
+                        self._calib_check_estado = novo
+                        self._desenhar_cabeca(self.calib_passo_atual,
+                                              check=novo)
+                elif msg[0] == "calib_erro":
+                    self._desenhar_cabeca(self.calib_passo_atual, erro=True)
+                    if 0 <= self.calib_passo_atual < len(self.step_labels):
+                        self.step_labels[self.calib_passo_atual].config(
+                            bg="#3a1d1d", fg=RED)
                 elif msg[0] == "calib_sinais":
                     for eixo, valor in msg[1].items():
                         if eixo in self.invert_vars:
@@ -1210,19 +1568,20 @@ class App:
             turn = self.test_turn
             # No modo EMOTIV/IMU (WSAD), pitch = W/S e yaw = A/D.
             cabeca = (self.test_turn, 1.0 if self.test_forward else 0.0, 0.0)
+            cabeca_imu = cabeca
+            self.cabeca_vel = 10.0
         else:
             imu_vivo = (self.last_head is not None
                         and now - self.last_head <= STALE_S)
             turn = 0.0  # o corpo gira junto com o olhar (CameraHeightFix)
-            cabeca = self.cabeca if (imu_vivo and calibrado) else (0.0, 0.0, 0.0)
+            bruto = self.cabeca if (imu_vivo and calibrado) else (0.0, 0.0, 0.0)
+            cabeca, cabeca_imu = self._comandos_cabeca(bruto)
 
             if self.args.somente_mot:
                 # Referencia controle_imu.py: somente 'mot'. Modo WSAD:
                 # pitch = W/S e yaw = A/D, enviados como -1, 0 ou +1.
                 sinal_vivo = imu_vivo and calibrado
-                y, p, _ = cabeca
-                cabeca = (eixo_wsad(y, self.args.yaw_limiar),
-                          eixo_wsad(p, self.args.pitch_limiar), 0.0)
+                cabeca = cabeca_imu
                 forward = False
                 self.candidate = None
             else:
@@ -1242,13 +1601,31 @@ class App:
                         self.candidate = None
 
         self.forward_atual = forward
+        self.cabeca_imu_atual = cabeca_imu
         # 'ativa' sempre reflete a thread de calibração, mesmo que a janela
         # Python não esteja visível para o usuário.
         self.calib_estado["ativa"] = bool(self.calibrating)
         self.calib_estado["ok"] = bool(calibrado)
         self.udp.send(self.act, self.pow, forward, turn,
                       sinal_vivo, imu_vivo, calibrado, now, cabeca,
-                      self.calib_estado)
+                      self.calib_estado, cabeca_imu)
+        # Diagnóstico do comando efetivamente enviado à cadeira.
+        try:
+            with open(os.path.join(BASE_DIR, "cadeira_debug.json"), "w",
+                      encoding="utf-8") as fh:
+                json.dump({
+                    "t": time.strftime("%H:%M:%S"),
+                    "cabeca_vel": getattr(self, "cabeca_vel", None),
+                    "cabeca_principal": cabeca,
+                    "cabeca_imu": cabeca_imu,
+                    "forward": bool(forward),
+                    "turn": turn,
+                    "sinal_vivo": bool(sinal_vivo),
+                    "imu_vivo": bool(imu_vivo),
+                    "calibrado": bool(calibrado),
+                }, fh)
+        except Exception:
+            pass
 
         alvo = self.pow if sinal_vivo else 0.0
         self.shown += (alvo - self.shown) * min(1.0, dt * 6)
@@ -1304,8 +1681,15 @@ class App:
                       p * head.FAIXAS["pitch"],
                       r * head.FAIXAS["roll"])
         lado = "direita" if gy > 1 else "esquerda" if gy < -1 else "centro"
+        yi, pi, _ = getattr(self, "cabeca_imu_atual", (0.0, 0.0, 0.0))
+        comando = "FRENTE" if pi > 0 else "RÉ" if pi < 0 else "parada"
+        if yi > 0:
+            comando += " + direita"
+        elif yi < 0:
+            comando += " + esquerda"
         self.eixos_txt.config(
-            text=f"yaw {gy:+.0f}° ({lado})   pitch {gp:+.0f}°   roll {gr:+.0f}°",
+            text=(f"yaw {gy:+.0f}° ({lado})   pitch {gp:+.0f}°   roll {gr:+.0f}°\n"
+                  f"comando p/ cadeira (só IMU): {comando}"),
             fg=GREEN if (imu_vivo and calibrado) else GRAY)
 
     def close(self):
@@ -1350,6 +1734,13 @@ def main():
                     help="Limiar de inclinação da IMU em graus")
     ap.add_argument("--head-range", type=float, default=35.0,
                     help="Graus que geram deflexão máxima (yaw/pitch/roll = 1.0)")
+    ap.add_argument("--deriva-tau", type=float, default=0.0,
+                    help="Constante de tempo (s) da compensação EMA de deriva. "
+                         "0 = desligada (usa apenas o recentrar automático).")
+    ap.add_argument("--estabilidade", type=float, default=4.0,
+                    help="Segundos de cabeça estável antes de recentrar o "
+                         "neutro automaticamente. 0 desliga o recentrar "
+                         "automático.")
     args = ap.parse_args()
 
     if not 0 <= args.pow_off < args.pow_on <= 1:

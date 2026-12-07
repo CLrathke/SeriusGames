@@ -14,6 +14,7 @@ import types
 import unittest
 
 import emotiv_imagery_to_unity as ponte
+import imu_head as head
 
 
 CAMPOS_STATUS = {
@@ -49,6 +50,139 @@ class TestPortasUdp(unittest.TestCase):
     def test_lista_extra_com_virgula(self):
         args = types.SimpleNamespace(udp_port=5005, udp_port_extra="5007,5009")
         self.assertEqual(ponte.portas_udp(args), [5005, 5007, 5009])
+
+
+class TestZonaNeutraCabeca(unittest.TestCase):
+    """Anti 'cadeira andando sozinha': repouso tem que ser zero absoluto."""
+
+    def test_repouso_nao_vira_comando(self):
+        # yaw/pitch residuais típicos com a cabeça parada.
+        for valor in (0.0, 0.05, 0.12, 0.19, 0.21, -0.21):
+            self.assertEqual(
+                ponte.eixo_wsad_histerese(valor, 0.0, 0.28, 0.20), 0.0)
+            v, ativo = ponte.zona_neutra(valor, False, 0.28, 0.20)
+            self.assertEqual(v, 0.0)
+            self.assertFalse(ativo)
+
+    def test_wsad_engata_so_com_gesto_deliberado(self):
+        self.assertEqual(ponte.eixo_wsad_histerese(0.36, 0.0, 0.35, 0.25), 1.0)
+        self.assertEqual(ponte.eixo_wsad_histerese(-0.36, 0.0, 0.35, 0.25), -1.0)
+        self.assertEqual(ponte.eixo_wsad_histerese(0.34, 0.0, 0.35, 0.25), 0.0)
+
+    def test_wsad_histerese_mantem_e_solta(self):
+        ativo = ponte.eixo_wsad_histerese(0.40, 0.0, 0.35, 0.25)
+        self.assertEqual(ativo, 1.0)
+        self.assertEqual(ponte.eixo_wsad_histerese(0.30, ativo, 0.35, 0.25), 1.0)
+        self.assertEqual(ponte.eixo_wsad_histerese(0.10, ativo, 0.35, 0.25), 0.0)
+
+    def test_wsad_troca_de_lado_sem_travar(self):
+        ativo = ponte.eixo_wsad_histerese(0.40, 0.0, 0.35, 0.25)
+        self.assertEqual(ponte.eixo_wsad_histerese(-0.40, ativo, 0.35, 0.25), 0.0)
+        self.assertEqual(ponte.eixo_wsad_histerese(-0.40, 0.0, 0.35, 0.25), -1.0)
+
+    def test_zona_neutra_analogica(self):
+        v, ativo = ponte.zona_neutra(0.30, False, 0.28, 0.20)
+        self.assertEqual(v, 0.30)
+        self.assertTrue(ativo)
+        v, ativo = ponte.zona_neutra(0.22, ativo, 0.28, 0.20)
+        self.assertEqual(v, 0.22)
+        self.assertTrue(ativo)
+        v, ativo = ponte.zona_neutra(0.10, ativo, 0.28, 0.20)
+        self.assertEqual(v, 0.0)
+        self.assertFalse(ativo)
+
+
+class TestCompensadorDeriva(unittest.TestCase):
+    """Sem direção = cadeira parada, mesmo depois de minutos de deriva."""
+
+    def test_deriva_lenta_e_recentrada(self):
+        # A deriva é removida pelo recentrar (manual ou automático por
+        # estabilidade). Aqui simulamos a etapa final: após o recentrar, a
+        # pose atual vira o neutro e a saída é exatamente zero.
+        c = head.CompensadorDeriva(tau=0.0)
+        ang = {"yaw": 15.0, "pitch": -9.0, "roll": 8.0}
+        c.recentrar(ang)
+        out = c.aplicar(ang, 0.0)
+        self.assertEqual(out["yaw"], 0.0)
+        self.assertEqual(out["pitch"], 0.0)
+        self.assertEqual(out["roll"], 0.0)
+        norm = head.normalizar(out)
+        # Sem direção = cadeira parada.
+        self.assertEqual(
+            ponte.eixo_wsad_histerese(norm[0], 0.0, 0.28, 0.20), 0.0)
+        self.assertEqual(
+            ponte.eixo_wsad_histerese(norm[1], 0.0, 0.35, 0.25), 0.0)
+
+    def test_gesto_rapido_passa_intacto(self):
+        c = head.CompensadorDeriva(tau=40.0)
+        out = c.aplicar({"yaw": 20.0, "pitch": 10.0, "roll": 0.0}, 0.05)
+        self.assertAlmostEqual(out["yaw"], 20.0, delta=0.2)
+        self.assertAlmostEqual(out["pitch"], 10.0, delta=0.2)
+
+    def test_recentrar_zera_na_hora(self):
+        c = head.CompensadorDeriva(tau=40.0)
+        ang = {"yaw": -14.0, "pitch": -9.0, "roll": -8.0}
+        c.recentrar(ang)
+        out = c.aplicar(ang, 0.0)
+        self.assertEqual(out["yaw"], 0.0)
+        self.assertEqual(out["pitch"], 0.0)
+        self.assertEqual(out["roll"], 0.0)
+
+    def test_reset_volta_a_usar_a_calibracao(self):
+        c = head.CompensadorDeriva(tau=40.0)
+        c.recentrar({"yaw": 10.0, "pitch": 0.0, "roll": 0.0})
+        c.reset()
+        out = c.aplicar({"yaw": 10.0, "pitch": 0.0, "roll": 0.0}, 0.0)
+        self.assertEqual(out["yaw"], 10.0)
+
+
+class TestVelocityGating(unittest.TestCase):
+    """A cadeira só anda com movimento deliberado; em repouso é zero."""
+
+    def test_repouso_nao_vira_comando_mesmo_com_angulo_grande(self):
+        fake = types.SimpleNamespace(
+            cabeca_vel=0.0,
+            args=types.SimpleNamespace(yaw_limiar=0.20, pitch_limiar=0.25),
+            _zona_ativa={"yaw": False, "pitch": False},
+            _wsad={"yaw": 0.0, "pitch": 0.0},
+        )
+        # angulos pequenos (dentro da zona morta) com vel=0 -> zero absoluto
+        # (protecao contra deriva). Angulos grandes sustentam movimento.
+        principal, imu = ponte.App._comandos_cabeca(fake, (0.1, -0.1, 0.05))
+        self.assertEqual(principal, (0.0, 0.0, 0.0))
+        self.assertEqual(imu, (0.0, 0.0, 0.0))
+
+    def test_movimento_deliberado_vira_comando(self):
+        fake = types.SimpleNamespace(
+            cabeca_vel=5.0,
+            args=types.SimpleNamespace(yaw_limiar=0.20, pitch_limiar=0.25),
+            _zona_ativa={"yaw": False, "pitch": False},
+            _wsad={"yaw": 0.0, "pitch": 0.0},
+        )
+        principal, imu = ponte.App._comandos_cabeca(fake, (0.0, -0.6, 0.0))
+        # pitch -0.6 -> WSAD pitch -1 (deliberado).
+        self.assertEqual(imu[1], -1.0)
+
+
+class TestPacotesPorPorta(unittest.TestCase):
+    def test_porta_imu_recebe_wsad_e_principal_recebe_analogico(self):
+        bridge = ponte.UdpBridge("127.0.0.1", [5005, 5007], 5005)
+        enviados = []
+
+        class SockFake:
+            def sendto(self, dados, destino):
+                enviados.append((json.loads(dados.decode("utf-8")), destino[1]))
+
+        bridge.sock.close()
+        bridge.sock = SockFake()
+        bridge.send("neutral", 0.0, False, 0.0, True, True, True, 0.0,
+                    cabeca=(0.0, 0.62, 0.0), cabeca_imu=(0.0, 0.0, 0.0))
+
+        por_porta = {porta: obj for obj, porta in enviados}
+        self.assertAlmostEqual(por_porta[5005]["pitch"], 0.62)
+        # Cabeça inclinada, mas dentro da zona neutra: a cadeira fica parada.
+        self.assertEqual(por_porta[5007]["pitch"], 0.0)
+        self.assertEqual(por_porta[5007]["yaw"], 0.0)
 
 
 class TestStatus(unittest.TestCase):

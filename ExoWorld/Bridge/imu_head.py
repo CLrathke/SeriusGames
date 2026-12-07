@@ -223,6 +223,51 @@ def angulos_brutos(mot, cols, ref):
     return {"x": a["pitch"], "y": a["roll"], "z": a["yaw"]}
 
 
+class CompensadorDeriva:
+    """Remove a deriva lenta do giroscópio (a causa do 'neutro que anda').
+
+    O quaternion do Insight deriva alguns graus por minuto mesmo com a cabeça
+    parada. Sem correção, essa deriva acaba ultrapassando qualquer zona morta
+    e a cadeira anda sozinha. Aqui o neutro é uma média exponencial MUITO
+    lenta dos ângulos: gestos deliberados (rápidos) passam intactos e a
+    deriva (lenta) é subtraída. 'tau' é a constante de tempo em segundos;
+    tau <= 0 desliga a compensação.
+    """
+
+    def __init__(self, tau=40.0):
+        self.tau = float(tau)
+        self.base = {k: 0.0 for k in EIXOS}
+
+    def reset(self):
+        for k in self.base:
+            self.base[k] = 0.0
+
+    def recentrar(self, angulos):
+        """A pose atual vira o neutro na hora (botão/comando 'Recentrar')."""
+        if angulos:
+            for k in self.base:
+                self.base[k] = float(angulos.get(k, 0.0))
+
+    def aplicar(self, angulos, dt):
+        """Retorna os ângulos já sem a deriva acumulada."""
+        if not angulos:
+            return {k: 0.0 for k in self.base}
+        if self.tau > 0.0 and dt > 0.0:
+            k = min(1.0, dt / self.tau)
+            for eixo in self.base:
+                self.base[eixo] += (angulos[eixo] - self.base[eixo]) * k
+        return {eixo: angulos[eixo] - self.base[eixo] for eixo in self.base}
+
+
+def normalizar(angulos, inclinar=True):
+    """Graus -> (yaw, pitch, roll) em [-1, 1], usando as FAIXAS do Unity."""
+    return (
+        _limite(angulos["yaw"], FAIXAS["yaw"]),
+        _limite(angulos["pitch"], FAIXAS["pitch"]) if inclinar else 0.0,
+        _limite(angulos["roll"], FAIXAS["roll"]) if inclinar else 0.0,
+    )
+
+
 def orientacao(mot, cols, calib, range_graus=35.0, inclinar=True):
     """Retorna (yaw, pitch, roll) em [-1, 1] para o Unity.
 
@@ -231,12 +276,7 @@ def orientacao(mot, cols, calib, range_graus=35.0, inclinar=True):
     """
     if not calib or not calib.get("qcal"):
         return (0.0, 0.0, 0.0)
-    a = angulos_graus(mot, cols, calib)
-    return (
-        _limite(a["yaw"], FAIXAS["yaw"]),
-        _limite(a["pitch"], FAIXAS["pitch"]) if inclinar else 0.0,
-        _limite(a["roll"], FAIXAS["roll"]) if inclinar else 0.0,
-    )
+    return normalizar(angulos_graus(mot, cols, calib), inclinar)
 
 
 def quaternion_relativo(mot, cols, ref):
