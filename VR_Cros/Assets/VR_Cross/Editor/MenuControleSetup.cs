@@ -43,6 +43,14 @@ public static class MenuControleSetup
             canvasGO.AddComponent<GraphicRaycaster>();
         }
 
+        // Garante EventSystem para interação com o dropdown/botão.
+        if (GameObject.Find("EventSystem") == null)
+        {
+            var es = new GameObject("EventSystem");
+            es.AddComponent<UnityEngine.EventSystems.EventSystem>();
+            es.AddComponent<UnityEngine.EventSystems.StandaloneInputModule>();
+        }
+
         // Limpa filhos antigos.
         for (int i = canvasGO.transform.childCount - 1; i >= 0; i--)
             Object.DestroyImmediate(canvasGO.transform.GetChild(i).gameObject);
