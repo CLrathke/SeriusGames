@@ -9,11 +9,14 @@ Uso:
     python emotiv_imu_to_unity.py --teste
     python emotiv_imu_to_unity.py --udp-ip 192.168.0.50 --udp-port 5005
 
-No Unity, escolha o modo EMOTIV (3), comportamento WSAD:
+No Unity, escolha o modo EMOTIV (só IMU), comportamento WSAD:
     cabeca para baixo = W (frente)
     cabeca para cima = S (re)
     olhar levemente a esquerda = A (girar a esquerda)
     olhar levemente a direita = D (girar a direita)
+
+Este atalho NAO tem imagetica. Para usar o modo "EMOTIV (imagética)",
+rode a ponte completa: python emotiv_imagery_to_unity.py --auto-conectar
 
 Calibracao sem a janela:
     O menu do jogo (Tab/Start) tem o botao "Calibrar IMU". Ele envia um

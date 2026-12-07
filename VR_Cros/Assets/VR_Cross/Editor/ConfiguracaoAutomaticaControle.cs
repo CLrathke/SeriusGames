@@ -47,7 +47,7 @@ public static class ConfiguracaoAutomaticaControle
         Debug.Log("[CONTROLE] Controle de modos adicionado automaticamente na cena. " +
                   "Confira o objeto ControleModos_Cadeira na Hierarchy, salve com Ctrl+S " +
                   "e de Play. O menu abre na frente da camera (Game view/headset). " +
-                  "Tab/Start abre-fecha; 1-5 escolhe o modo.");
+                  "Tab/Start abre-fecha; 1-4 escolhe o modo.");
     }
 }
 #endif

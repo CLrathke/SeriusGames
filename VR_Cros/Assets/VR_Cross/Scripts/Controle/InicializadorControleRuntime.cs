@@ -16,8 +16,8 @@ namespace VRCross.Controle
     ///   para nao colocar o menu em cenas de menu/teste sem cadeira.
     /// - O objeto criado pertence a cena atual; ao trocar de cena ele e
     ///   recriado se a nova cena tambem tiver a cadeira.
-    /// - O modo inicial e o Padrao VR Cros e a preferencia NAO e salva, para
-    ///   uma sessao de teste nao deixar a cadeira parada na proxima.
+    /// - O modo inicial e o Joystick (nativo) e a preferencia NAO e salva,
+    ///   para uma sessao de teste nao deixar a cadeira parada na proxima.
     /// </summary>
     public static class InicializadorControleRuntime
     {
@@ -78,7 +78,7 @@ namespace VRCross.Controle
             gerenciador.adaptadorVoz = voz;
             gerenciador.adaptadorImu = imu;
             gerenciador.adaptadorJoystick = joystick;
-            gerenciador.modoInicial = ModoControle.PadraoVRCros;
+            gerenciador.modoInicial = ModoControle.Joystick;
             gerenciador.salvarPreferencia = false;
             gerenciador.usarJoystickNativo = true;
 
@@ -106,10 +106,9 @@ namespace VRCross.Controle
             perfil.name = "PerfilEntrada_Runtime";
             perfil.mapeamentos.Clear();
 
-            // EMOTIV somente stream 'mot' (IMU) em modo WSAD:
-            // pitch = W/S (frente/re) e yaw = A/D (esquerda/direita).
-            // A ponte ja envia esses eixos como -1, 0 ou +1.
-            Add(perfil, "EMOTIV", "pitch", AcaoEntrada.MovimentoY, 1f, 0.20f, false);
+            // EMOTIV (imagética): o "push" da imagética move para frente.
+            // O yaw calibrado da cabeça gira; a imagética não gera giro.
+            Add(perfil, "EMOTIV", "forward", AcaoEntrada.MovimentoY, 1f, 0.15f, false);
             Add(perfil, "EMOTIV", "yaw", AcaoEntrada.Giro, 1f, 0.20f, false);
 
             // Voz: comandos pontuais da ponte_voz.py.
@@ -119,10 +118,11 @@ namespace VRCross.Controle
             Add(perfil, "Voz", "iniciar", AcaoEntrada.Iniciar, 1f, 0.50f, false);
             Add(perfil, "Voz", "parar", AcaoEntrada.Parar, 1f, 0.50f, false);
 
-            // IMU generica (porta 5007), mesmo contrato do EMOTIV.
-            Add(perfil, "IMU", "forward", AcaoEntrada.MovimentoY, 1f, 0.15f, false);
-            Add(perfil, "IMU", "turn", AcaoEntrada.Giro, 1f, 0.10f, false);
-            Add(perfil, "IMU", "yaw", AcaoEntrada.Giro, 0.50f, 0.25f, false);
+            // EMOTIV (só IMU): usa apenas a cabeça, sem imagética.
+            // pitch = frente/ré; yaw = girar. Funciona com --somente-mot e
+            // com a ponte completa (que envia pitch/yaw calibrados).
+            Add(perfil, "IMU", "pitch", AcaoEntrada.MovimentoY, 1f, 0.20f, false);
+            Add(perfil, "IMU", "yaw", AcaoEntrada.Giro, 1f, 0.20f, false);
 
             // Joystick modular opcional.
             Add(perfil, "Joystick", "axisY", AcaoEntrada.MovimentoY, 1f, 0.12f, false);

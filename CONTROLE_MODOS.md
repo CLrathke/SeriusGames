@@ -1,8 +1,9 @@
-# Controle da cadeira por modos (EMOTIV, voz, joystick e padrão VR Cros)
+# Controle da cadeira por modos (EMOTIV imagética, EMOTIV só IMU, joystick e voz)
 
 Integração feita sobre o projeto **VR_CROS_SeriusGames** (`VR_Cros`), mantendo o
 comportamento atual da cadeira (DirectLocomotion + CadeiraC400Controller, giro
-pelo olhar, cena do corredor) e adicionando modos selecionáveis por um menu.
+pelo olhar, cena do corredor) e adicionando quatro modos selecionáveis por um
+menu: **EMOTIV imagética**, **EMOTIV só IMU**, **Joystick** e **Voz**.
 
 ---
 
@@ -12,7 +13,7 @@ Pasta `VR_Cros/Assets/VR_Cross/Scripts/Controle/`:
 
 | Arquivo | Função |
 |---|---|
-| `ModoControle.cs` | Enum com os modos: `PadraoVRCros`, `Joystick`, `Emotiv`, `Voz`, `Imu`. |
+| `ModoControle.cs` | Enum com os modos: `Emotiv` (imagética), `Imu` (só IMU), `Joystick`, `Voz`. |
 | `GerenciadorModoControle.cs` | Liga/desliga adaptadores, controles nativos e giro pelo olhar conforme o modo. |
 | `AdaptadorVozUdp.cs` | Recebe os comandos de voz da ponte Python por UDP (porta 5006). |
 | `AdaptadorJoystick.cs` | Joystick/controle VR como dispositivo modular opcional. |
@@ -52,7 +53,8 @@ O script:
   - `GerenciadorModoControle`
   - `MenuModoControle`
 - liga o `DirectLocomotion` e a `CadeiraC400Controller` da cena ao gerenciador;
-- deixa o modo inicial como **Padrão VR Cros** (comportamento de hoje).
+- deixa o modo inicial como **Joystick** (controle nativo + giro pelo olhar,
+  comportamento anterior).
 
 Pode rodar o menu quantas vezes quiser: ele reaproveita o que já existe.
 
@@ -67,7 +69,7 @@ Pode rodar o menu quantas vezes quiser: ele reaproveita o que já existe.
 > `DirectLocomotion` chama essa garantia no `OnEnable`, que executa em todo Play
 > mesmo com Reload Domain/Scene desligados. O menu aparece no
 > **Game view/headset**, não na Scene view. O modo inicial é sempre o
-> **Padrão VR Cros**, sem salvar preferência.
+> **Joystick**, sem salvar preferência.
 
 ---
 
@@ -75,28 +77,27 @@ Pode rodar o menu quantas vezes quiser: ele reaproveita o que já existe.
 
 | Modo | Tecla | Comportamento |
 |---|---|---|
-| **Padrão VR Cros (olhar)** | `1` | Exatamente o de hoje: joystick/teclado andam e a cadeira gira pelo olhar. |
-| **Joystick / Controle VR** | `2` | Joystick/controle nativo + giro pelo olhar (comportamento atual). |
-| **EMOTIV** | `3` | **Somente stream `mot` (IMU), comportamento WSAD:** cabeça para baixo = W, para cima = S, olhar à esquerda = A e à direita = D. Use `emotiv_imu_to_unity.py`. |
-| **Voz** | `4` | Comandos de voz: frente, ré, esquerda, direita, parar. |
-| **IMU da cabeça** | `5` | Mesmo contrato do EMOTIV. A ponte envia para 5005 e 5007, então funciona com a ponte padrão. |
+| **EMOTIV (imagética)** | `1` | O “push” da imagética anda para frente; o yaw calibrado gira. Usa o adaptador **EMOTIV**, porta **5005**, e exige a **ponte completa** (`emotiv_imagery_to_unity.py`). |
+| **EMOTIV (só IMU)** | `2` | Só a cabeça, sem imagética: pitch = frente/ré, yaw = girar. Usa o adaptador **IMU**, porta **5007**; a ponte completa também alimenta esta porta. |
+| **Joystick** | `3` | Joystick/controle nativo + giro pelo olhar (comportamento anterior). |
+| **Voz** | `4` | Comandos de voz: frente, ré, esquerda, direita, parar (porta **5006**). |
 
 Abrir/fechar o menu:
 
-- **PC:** `Tab` abre/fecha, `Esc` fecha, `1` a `5` escolhem direto.
+- **PC:** `Tab` abre/fecha, `Esc` fecha, `1` a `4` escolhem direto.
 - **Controle VR:** botão **Start/menu** abre/fecha; **A/X** avança para o
   próximo modo. Os botões do painel também funcionam com mouse ou com o raio do
   controle (se a cena tiver ray interactor).
 
-Nos modos modulares (EMOTIV, voz e IMU):
+Nos modos modulares (EMOTIV imagética, EMOTIV só IMU e voz):
 
 - o teclado e o joystick nativos ficam **desligados** para não competir;
 - o giro pelo olhar fica **desligado**;
 - a cadeira é alinhada com a frente do rig;
 - o movimento anda na direção da **frente da cadeira**, não na direção do olhar.
 
-No modo **Padrão VR Cros** nada disso é ativado: o comportamento atual é
-preservado.
+No modo **Joystick** nada disso é ativado: o comportamento nativo (controles +
+giro pelo olhar) é preservado.
 
 ---
 
@@ -104,14 +105,16 @@ preservado.
 
 | Dispositivo | Porta | Ponte |
 |---|---|---|
-| EMOTIV | **5005** | `ExoWorld/Bridge/emotiv_imagery_to_unity.py` (já existente) |
-| Voz | **5006** | `ExoWorld/Bridge/ponte_voz.py` (nova) |
-| IMU | **5007** | mesma ponte do EMOTIV |
-| Comandos (calibrar/estado) | **5008** | `emotiv_imu_to_unity.py` |
+| EMOTIV (imagética) | **5005** | `ExoWorld/Bridge/emotiv_imagery_to_unity.py` |
+| Voz | **5006** | `ExoWorld/Bridge/ponte_voz.py` |
+| EMOTIV (só IMU) | **5007** | mesma ponte do EMOTIV (stream `mot`) |
+| Comandos (calibrar/estado) | **5008** | `emotiv_imagery_to_unity.py` (ponte completa) |
 
-A ponte EMOTIV envia os dados **para 5005 e 5007 ao mesmo tempo** (ajustável com
-`--udp-port-extra`), então os modos EMOTIV e IMU funcionam com a mesma ponte
-padrão. O adaptador do modo escolhido é o único que alimenta o `RoteadorEntrada`.
+A ponte completa (`emotiv_imagery_to_unity.py`) envia os dados **para 5005 e
+5007 ao mesmo tempo** (ajustável com `--udp-port-extra`), então os dois modos
+EMOTIV funcionam com a mesma janela Python. O launcher `iniciar_ponte.sh` já
+sobe essa ponte completa. O adaptador do modo escolhido é o único que alimenta o
+`RoteadorEntrada`.
 
 Os adaptadores ficam **desligados** até o modo correspondente ser escolhido. Isso
 evita abrir portas desnecessárias e não altera o jogo atual. O status da ponte e
@@ -126,8 +129,8 @@ aparece em qualquer modo.
 
 1. Dê Play na cena.
 2. Use o joystick/teclado: deve andar e girar como antes.
-3. Aperte `Tab`: o menu aparece.
-4. Escolha **Padrão VR Cros** para voltar ao comportamento original.
+3. Aperte `Tab`: o menu aparece com os quatro modos.
+4. Escolha **Joystick** (`3`) para voltar ao comportamento original.
 
 ### 5.2 Voz sem microfone (modo texto)
 
@@ -168,20 +171,24 @@ python ponte_voz.py --motor google
 Com `--motor auto`, o script tenta Vosk (se `--vosk-model` existir), depois
 Google, e por fim o modo texto.
 
-### 5.4 EMOTIV
+### 5.4 EMOTIV (imagética e só IMU)
 
-Rode a ponte no modo **somente IMU** (porta padrão 5005), seguindo a
-referência `controle_imu.py`:
+Os dois modos EMOTIV usam a **mesma ponte completa**, que inscreve tanto o
+stream de imagética (`com`) quanto o de IMU (`mot`):
 
 ```bat
-python emotiv_imu_to_unity.py
+python emotiv_imagery_to_unity.py --auto-conectar
 ```
 
-Esse atalho equivale a `python emotiv_imagery_to_unity.py --somente-mot`.
-Nesse modo ela **não inscreve o stream `com`**, não carrega perfil de imagética
-e usa apenas o stream **`mot`**.
+O atalho `iniciar_ponte.sh` já executa esse comando. A ponte envia os dados
+**para 5005 e 5007 ao mesmo tempo**:
 
-No Unity, escolha **EMOTIV** (`3`). O controle fica **igual a botões WSAD**:
+| Modo no menu | Adaptador | Porta | O que move |
+|---|---|---|---|
+| **EMOTIV (imagética)** (`1`) | EMOTIV | 5005 | `forward` (push da imagética) → frente; `yaw` calibrado → giro. |
+| **EMOTIV (só IMU)** (`2`) | IMU | 5007 | `pitch` → frente/ré; `yaw` → giro. Sem imagética. |
+
+No modo **EMOTIV (só IMU)** o controle fica **igual a botões WSAD**:
 
 - cabeça para baixo = **W** (frente);
 - cabeça para cima = **S** (ré);
@@ -189,10 +196,16 @@ No Unity, escolha **EMOTIV** (`3`). O controle fica **igual a botões WSAD**:
 - olhar levemente para a direita = **D** (girar à direita).
 
 A ponte converte a IMU em `-1`, `0` ou `+1`: passou do limiar, ativa; voltou ao
-centro, para. Imagética (`forward`/"push") e `roll` não são usados nesse modo.
+centro, para. Nesse modo a imagética (`forward`/"push") e `roll` não são usados.
 
-Se um eixo estiver invertido, use as caixas **Inverter eixo** da própria ponte
-(yaw/pitch/roll). A calibração da IMU continua necessária.
+No modo **EMOTIV (imagética)** o `forward` funciona **sem calibração** (depende
+do stream `com` do Cortex); o giro pelo `yaw` precisa de calibração. Se um eixo
+estiver invertido, use as caixas **Inverter eixo** da própria ponte
+(yaw/pitch/roll).
+
+> Use sempre a **ponte completa** para o modo imagética. O atalho
+> `emotiv_imu_to_unity.py` (ou `--somente-mot`) desliga o stream `com` e serve
+> apenas para o modo **EMOTIV (só IMU)**.
 
 #### Calibração no jogo (iOS/VR), sem enxergar a janela Python
 
@@ -207,7 +220,8 @@ mesmo endereço/porta de origem. No jogo:
 4. Siga as instruções: postura neutra, virar à direita/esquerda, olhar para
    cima/baixo e inclinar.
 5. Ao terminar, a ponte salva `ExoWorld/Bridge/calibracao_imu.json` e o menu
-   mostra **CALIBRAÇÃO CONCLUÍDA**.
+   mostra **CALIBRAÇÃO CONCLUÍDA**. Depois escolha **EMOTIV (imagética)** (`1`)
+   ou **EMOTIV (só IMU)** (`2`) para usar a cabeça no controle.
 
 O jogo envia o comando para `127.0.0.1`, para o broadcast dirigido de cada
 interface e para o host fixo opcional. Cada destino é tentado separadamente: uma
@@ -216,16 +230,16 @@ outro Mac/PC, mantenha os dois na mesma rede, libere a porta **5008/UDP** no
 firewall e, se necessário, preencha `host` no componente `CalibradorImuRemoto`
 (criado automaticamente no `ControleModos_Cadeira`).
 
-O menu também mostra quando o modo atual está sem dados (“EMOTIV/IMU/VOZ sem
-dados na porta …”), o que diferencia “ponte offline” de “ponte online, headset
-parado”. O rótulo **CALIBRAÇÃO:** deixa claro que o status é da ponte de
-calibração/IMU; no modo Voz, a ponte de voz (`ponte_voz.py`, UDP 5006) é
+O menu também mostra quando o modo atual está sem dados (“EMOTIV imagética / EMOTIV
+só IMU / VOZ sem dados na porta …”), o que diferencia “ponte offline” de “ponte
+online, headset parado”. O rótulo **CALIBRAÇÃO:** deixa claro que o status é da
+ponte de calibração/IMU; no modo Voz, a ponte de voz (`ponte_voz.py`, UDP 5006) é
 independente.
 
 Sensibilidade (valores normalizados da IMU):
 
 ```bat
-python emotiv_imu_to_unity.py --pitch-limiar 0.25 --yaw-limiar 0.20
+python emotiv_imagery_to_unity.py --auto-conectar --pitch-limiar 0.25 --yaw-limiar 0.20
 ```
 
 - `--pitch-limiar`: `0,25` ≈ **5°** para ativar W/S;
@@ -288,10 +302,10 @@ máxima de **10°** e roda traseira de **0,100 m** de raio. Detalhes em
 
 ### Raio de giro modular
 
-No modo modular (EMOTIV, voz, IMU ou joystick modular), A/D giram no próprio
-eixo quando a cadeira está parada. Quando W/S estão ativos, o giro é limitado
-ao **raio mínimo de 0,6604 m** da C400, para o movimento seguir um arco em
-vez de girar no lugar.
+No modo modular (EMOTIV imagética, EMOTIV só IMU, voz ou joystick modular), A/D
+giram no próprio eixo quando a cadeira está parada. Quando W/S estão ativos, o
+giro é limitado ao **raio mínimo de 0,6604 m** da C400, para o movimento seguir
+um arco em vez de girar no lugar.
 
 ### Velocidade do giro modular
 
@@ -355,9 +369,9 @@ Você pode ligar manualmente:
      **VR_Cross → Controle → Garantir Controle Na Cena Aberta** (ou
      **Configurar Controle Completo**) e salve com `Ctrl+S`.
   3. Dê Play e olhe o **Game view** (ou o headset). No Console deve aparecer
-     `[CONTROLE] Menu pronto...` e `[CONTROLE] Modo: Padrao VR Cros (olhar)...`.
+     `[CONTROLE] Menu pronto...` e `[CONTROLE] Modo: Joystick...`.
   4. Se o painel estiver fechado, aperte `Tab` (PC) ou o botão Start/menu do
-     controle VR. `1` a `5` escolhem o modo direto, mesmo com o painel fechado.
+     controle VR. `1` a `4` escolhem o modo direto, mesmo com o painel fechado.
   Se o Console mostrar `error CS`, o menu não é criado até o erro ser corrigido.
 - **Quest Link/Air Link: nada aparece no headset:** confira
   **Edit → Project Settings → XR Plug-in Management → aba Windows →
@@ -366,7 +380,7 @@ Você pode ligar manualmente:
   (`oculus_openxr_64.json`). Desative também o `XR Device Simulator` da cena.
 - **A cadeira não anda ao abrir a cena:** o último modo escolhido é salvo em
   `PlayerPrefs`. Se ele era Voz/EMOTIV e a ponte não está rodando, volte ao
-  **Padrão VR Cros** pelo menu (`1`) ou desligue `salvarPreferencia` no
+  **Joystick** pelo menu (`3`) ou desligue `salvarPreferencia` no
   `GerenciadorModoControle`.
 - **Voz não anda:** confira se o modo **Voz** está selecionado e se o terminal
   mostra os comandos reconhecidos. O adaptador considera o sinal perdido após
@@ -377,5 +391,6 @@ Você pode ligar manualmente:
 - **Cadeira desalinhada ao trocar de modo:** o gerenciador chama
   `AlinharComRig()` ao entrar em modo modular; se a cena tiver sido alterada,
   confirme que a cadeira é filha do XR Origin (como na cena do corredor).
-- **Nada muda no modo padrão:** é o esperado. O comportamento atual só é
-  alterado quando você escolhe EMOTIV, Voz, IMU ou o joystick modular.
+- **Nada muda no modo Joystick:** é o esperado. O comportamento nativo só é
+  alterado quando você escolhe EMOTIV imagética, EMOTIV só IMU, Voz ou o
+  joystick modular.

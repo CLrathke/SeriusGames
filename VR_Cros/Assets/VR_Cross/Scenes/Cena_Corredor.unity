@@ -5684,7 +5684,7 @@ MonoBehaviour:
   adaptadorVoz: {fileID: 844736941}
   adaptadorImu: {fileID: 844736940}
   adaptadorJoystick: {fileID: 844736939}
-  modoInicial: 0
+  modoInicial: 1
   usarJoystickNativo: 1
   salvarPreferencia: 0
 --- !u!114 &844736939

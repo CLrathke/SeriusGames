@@ -17,7 +17,7 @@ namespace VRCross.Controle
     /// Formas de usar:
     /// - Botoes do painel (mouse, ou raio do controle VR se a cena tiver ray
     ///   interactors).
-    /// - Teclado: Tab abre/fecha; 1..5 escolhem o modo.
+    /// - Teclado: Tab abre/fecha; 1..4 escolhem o modo.
     /// - Controle VR: botao Start (menu) abre/fecha; A/X avanca para o proximo
     ///   modo. Isso funciona mesmo sem ray interactor na cena.
     /// </summary>
@@ -46,11 +46,10 @@ namespace VRCross.Controle
 
         private static readonly ModoControle[] Modos =
         {
-            ModoControle.PadraoVRCros,
-            ModoControle.Joystick,
-            ModoControle.Emotiv,
-            ModoControle.Voz,
-            ModoControle.Imu
+            ModoControle.Emotiv,   // 1 - imagética
+            ModoControle.Imu,      // 2 - só IMU
+            ModoControle.Joystick, // 3
+            ModoControle.Voz       // 4
         };
 
         private Canvas canvas;
@@ -94,7 +93,7 @@ namespace VRCross.Controle
         {
             if (gerenciador != null) AtualizarSelecao(gerenciador.ModoAtual);
             DefinirVisivel(mostrarAoIniciar);
-            Debug.Log("[CONTROLE] Menu pronto. Tab/Start abre-fecha; 1-5 escolhe o modo. " +
+            Debug.Log("[CONTROLE] Menu pronto. Tab/Start abre-fecha; 1-4 escolhe o modo. " +
                       "Visivel ao iniciar: " + mostrarAoIniciar);
         }
 
@@ -113,7 +112,6 @@ namespace VRCross.Controle
                 if (kb.digit2Key.wasPressedThisFrame) Selecionar(1);
                 if (kb.digit3Key.wasPressedThisFrame) Selecionar(2);
                 if (kb.digit4Key.wasPressedThisFrame) Selecionar(3);
-                if (kb.digit5Key.wasPressedThisFrame) Selecionar(4);
                 if (visivel && kb.cKey.wasPressedThisFrame) CalibrarImu();
             }
 
@@ -208,7 +206,7 @@ namespace VRCross.Controle
 
             ModoControle modo = gerenciador != null
                 ? gerenciador.ModoAtual
-                : ModoControle.PadraoVRCros;
+                : ModoControle.Joystick;
 
             string aviso = AvisoModo(modo);
 
@@ -293,14 +291,14 @@ namespace VRCross.Controle
             {
                 AdaptadorImuUdp a = gerenciador.adaptadorEmotiv;
                 if (a == null || !a.Recebendo)
-                    return "\nEMOTIV sem dados na porta "
+                    return "\nEMOTIV imagética sem dados na porta "
                         + (a != null ? a.port.ToString() : "5005") + ".";
             }
             else if (modo == ModoControle.Imu)
             {
                 AdaptadorImuUdp a = gerenciador.adaptadorImu;
                 if (a == null || !a.Recebendo)
-                    return "\nIMU sem dados na porta "
+                    return "\nEMOTIV só IMU sem dados na porta "
                         + (a != null ? a.port.ToString() : "5007") + ".";
             }
             else if (modo == ModoControle.Voz)
@@ -435,7 +433,7 @@ namespace VRCross.Controle
                 13, FontStyle.Normal, 72f);
 
             CriarTexto(goFundo.transform,
-                "Tab / Start: abrir-fechar   |   1-5: escolher   |   C: calibrar",
+                "Tab / Start: abrir-fechar   |   1-4: escolher   |   C: calibrar",
                 13, FontStyle.Normal, 30f);
 
             goCanvas.SetActive(false);

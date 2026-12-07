@@ -1,14 +1,15 @@
 namespace VRCross.Controle
 {
     /// <summary>
-    /// Modos de controle da cadeira. O modo padrao preserva exatamente o
-    /// comportamento atual do VR Cros (joystick/teclado + giro pelo olhar).
+    /// Modos de controle da cadeira.
+    ///
+    /// Apenas os modos que realmente funcionam com a ponte/hardware ficam
+    /// expostos no menu. O modo Joystick usa o controle nativo do
+    /// DirectLocomotion (comportamento anterior, com giro pelo olhar), por
+    /// isso e o modo inicial seguro.
     /// </summary>
     public enum ModoControle
     {
-        /// <summary>Comportamento atual do VR Cros: olhar gira, joystick/teclado andam.</summary>
-        PadraoVRCros = 0,
-
         /// <summary>Joystick/controle VR (nativo do DirectLocomotion).</summary>
         Joystick = 1,
 

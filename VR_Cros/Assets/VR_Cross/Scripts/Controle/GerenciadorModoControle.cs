@@ -8,11 +8,12 @@ namespace VRCross.Controle
     /// comportamento atual do VR Cros.
     ///
     /// Regras:
-    /// - PadraoVRCros / Joystick nativo: roteador modular desligado, controles
-    ///   nativos ligados e giro pelo olhar ligado (igual a hoje).
-    /// - Emotiv / Voz / Imu: roteador modular ligado, controles nativos
-    ///   desligados e giro pelo olhar desligado; a direcao vem do dispositivo
-    ///   escolhido (Estado.Giro) e o DirectLocomotion aplica no rig.
+    /// - Joystick nativo: roteador modular desligado, controles nativos
+    ///   ligados e giro pelo olhar ligado (comportamento anterior).
+    /// - Emotiv (imagética) / Imu (só IMU) / Voz: roteador modular ligado,
+    ///   controles nativos desligados e giro pelo olhar desligado; a direcao
+    ///   vem do dispositivo escolhido (Estado.Giro) e o DirectLocomotion
+    ///   aplica no rig.
     ///
     /// Os adaptadores continuam sendo donos do hardware; este script apenas
     /// liga/desliga cada um e mantem as referencias coerentes.
@@ -33,7 +34,7 @@ namespace VRCross.Controle
 
         [Header("Modo")]
         [Tooltip("Modo usado quando nao existe preferencia salva.")]
-        public ModoControle modoInicial = ModoControle.PadraoVRCros;
+        public ModoControle modoInicial = ModoControle.Joystick;
         [Tooltip("No modo Joystick, usa o joystick nativo do DirectLocomotion (comportamento atual).")]
         public bool usarJoystickNativo = true;
         [Tooltip("Guarda o ultimo modo escolhido entre sessoes.")]
@@ -41,7 +42,7 @@ namespace VRCross.Controle
 
         private const string ChavePref = "VRCross.ModoControle";
 
-        public ModoControle ModoAtual { get; private set; } = ModoControle.PadraoVRCros;
+        public ModoControle ModoAtual { get; private set; } = ModoControle.Joystick;
 
         /// <summary>Disparado sempre que o modo muda (usado pelo menu/HUD).</summary>
         public event System.Action<ModoControle> AoMudarModo;
@@ -53,11 +54,27 @@ namespace VRCross.Controle
 
         private void Start()
         {
-            ModoControle inicial = modoInicial;
+            ModoControle inicial = ModoValido(modoInicial)
+                ? modoInicial
+                : ModoControle.Joystick;
+
             if (salvarPreferencia && PlayerPrefs.HasKey(ChavePref))
-                inicial = (ModoControle)PlayerPrefs.GetInt(ChavePref, (int)modoInicial);
+            {
+                ModoControle salvo = (ModoControle)PlayerPrefs.GetInt(
+                    ChavePref, (int)inicial);
+                if (ModoValido(salvo)) inicial = salvo;
+            }
 
             DefinirModo(inicial, false);
+        }
+
+        /// <summary>True para os modos realmente disponiveis no menu.</summary>
+        public static bool ModoValido(ModoControle modo)
+        {
+            return modo == ModoControle.Emotiv
+                || modo == ModoControle.Imu
+                || modo == ModoControle.Joystick
+                || modo == ModoControle.Voz;
         }
 
         /// <summary>Preenche referencias vazias procurando na cena.</summary>
@@ -102,6 +119,11 @@ namespace VRCross.Controle
 
         public void DefinirModo(ModoControle modo, bool salvar)
         {
+            // Protege contra valores antigos de PlayerPrefs/cena (ex.: o
+            // extinto PadraoVRCros = 0). Sem isso a cadeira poderia iniciar
+            // sem nenhum adaptador ativo.
+            if (!ModoValido(modo)) modo = ModoControle.Joystick;
+
             ModoAtual = modo;
 
             bool joystickModular = modo == ModoControle.Joystick && !usarJoystickNativo;
@@ -153,11 +175,10 @@ namespace VRCross.Controle
         {
             switch (modo)
             {
-                case ModoControle.PadraoVRCros: return "Padrao VR Cros (olhar)";
-                case ModoControle.Joystick: return "Joystick / Controle VR";
-                case ModoControle.Emotiv: return "EMOTIV IMU (WSAD)";
+                case ModoControle.Emotiv: return "EMOTIV (imagética)";
+                case ModoControle.Imu: return "EMOTIV (só IMU)";
+                case ModoControle.Joystick: return "Joystick";
                 case ModoControle.Voz: return "Voz (comandos)";
-                case ModoControle.Imu: return "IMU da cabeca";
                 default: return modo.ToString();
             }
         }

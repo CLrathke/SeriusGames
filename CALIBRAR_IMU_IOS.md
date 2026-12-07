@@ -23,18 +23,18 @@ cd ExoWorld/Bridge
 ./iniciar_ponte.sh
 ```
 
-Ou manualmente:
+Ou manualmente (ponte **completa**, com imagética + IMU):
 
 ```bash
 cd ExoWorld/Bridge
-python3 emotiv_imu_to_unity.py --auto-conectar
+python3 emotiv_imagery_to_unity.py --auto-conectar
 ```
 
 Se o **Unity estiver em outro aparelho** (iOS/Quest), aponte os dados para o IP
 dele:
 
 ```bash
-python3 emotiv_imu_to_unity.py --auto-conectar --udp-ip IP_DO_UNITY
+python3 emotiv_imagery_to_unity.py --auto-conectar --udp-ip IP_DO_UNITY
 ```
 
 Portas usadas:
@@ -67,8 +67,9 @@ configurar o IP da ponte.
    - olhar para cima;
    - olhar para baixo;
    - inclinar a cabeça para a direita.
-5. No fim aparece **CALIBRAÇÃO CONCLUÍDA**. Depois escolha o modo **EMOTIV (3)**
-   ou **IMU (5)** para usar a cabeça no controle.
+5. No fim aparece **CALIBRAÇÃO CONCLUÍDA**. Depois escolha o modo
+   **EMOTIV (imagética)** (`1`) ou **EMOTIV (só IMU)** (`2`) para usar a cabeça
+   no controle.
 
 ## Se o menu disser CALIBRAÇÃO: OFFLINE
 
@@ -89,11 +90,11 @@ Siga nesta ordem:
    `CalibradorImuRemoto` (no objeto `ControleModos_Cadeira`) com o IP do
    Mac/PC.
 
-Se o modo **EMOTIV** ou **IMU** aparecer com “sem dados na porta”, a ponte está
-viva mas o headset/stream não está entregando IMU: confira o Cortex e o
-`--udp-ip` quando o Unity está em outro aparelho. No modo **Voz**, o aviso
-“VOZ sem dados na porta 5006” indica que a ponte de voz (`ponte_voz.py`) não
-está rodando — ele é independente da ponte de calibração.
+Se o modo **EMOTIV (imagética)** ou **EMOTIV (só IMU)** aparecer com “sem dados
+na porta”, a ponte está viva mas o headset/stream não está entregando IMU:
+confira o Cortex e o `--udp-ip` quando o Unity está em outro aparelho. No modo
+**Voz**, o aviso “VOZ sem dados na porta 5006” indica que a ponte de voz
+(`ponte_voz.py`) não está rodando — ele é independente da ponte de calibração.
 
 ## Observação
 
