@@ -308,6 +308,10 @@ PrefabInstance:
     m_TransformParent: {fileID: 0}
     m_Modifications:
     - target: {fileID: 6598815579406187026, guid: 18ddb545287c546e19cc77dc9fbb2189, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6598815579406187026, guid: 18ddb545287c546e19cc77dc9fbb2189, type: 3}
       propertyPath: m_DeviceSimulatorUI
       value: 
       objectReference: {fileID: 0}
@@ -1576,7 +1580,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DirectLocomotion
   rig: {fileID: 255091192}
   head: {fileID: 845943145}
-  speed: 0.97
+  speed: 0.357632
   deadzone: 0.15
   responseCurve: 1.2
   confirmFrames: 2
@@ -1584,11 +1588,15 @@ MonoBehaviour:
   inputSmoothing: 0.55
   bodyRadius: 0.7
   bodyHeight: 1.8
-  stepHeight: 0.2
+  stepHeight: 0.06096
   usarEeg: 0
   eegReceiver: {fileID: 0}
   eegTurnSpeed: 60
-  entradaModular: {fileID: 0}
+  entradaModular: {fileID: 844736943}
+  aceitarControlesNativos: 1
+  aceitarGiroModular: 0
+  moverNaDirecaoDoRig: 0
+  giroModularVelocidade: 90
 --- !u!114 &255091187
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1666,7 +1674,7 @@ CharacterController:
   serializedVersion: 3
   m_Height: 1.8
   m_Radius: 0.3
-  m_SlopeLimit: 45
+  m_SlopeLimit: 10
   m_StepOffset: 0.2
   m_SkinWidth: 0.03
   m_MinMoveDistance: 0.001
@@ -6570,6 +6578,170 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 838786479}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &844736936
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 844736944}
+  - component: {fileID: 844736943}
+  - component: {fileID: 844736942}
+  - component: {fileID: 844736941}
+  - component: {fileID: 844736940}
+  - component: {fileID: 844736939}
+  - component: {fileID: 844736938}
+  - component: {fileID: 844736937}
+  m_Layer: 0
+  m_Name: ControleModos_Cadeira
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &844736937
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 844736936}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dd26769d824323546b05488bb96d0f32, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VRCross.Controle.MenuModoControle
+  gerenciador: {fileID: 844736938}
+  distancia: 1.15
+  alturaRelativa: -0.12
+  escala: 0.0018
+  suavizacaoSeguir: 8
+  mostrarAoIniciar: 1
+  teclaAlternar: 3
+--- !u!114 &844736938
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 844736936}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9a48c9faedd399745981b668e5ea121e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VRCross.Controle.GerenciadorModoControle
+  locomotion: {fileID: 255091186}
+  cadeira: {fileID: 1627598080208984924}
+  entradaModular: {fileID: 844736943}
+  adaptadorEmotiv: {fileID: 844736942}
+  adaptadorVoz: {fileID: 844736941}
+  adaptadorImu: {fileID: 844736940}
+  adaptadorJoystick: {fileID: 844736939}
+  modoInicial: 0
+  usarJoystickNativo: 1
+  salvarPreferencia: 0
+--- !u!114 &844736939
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 844736936}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0927a88200d87c54987766d8042050f6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VRCross.Controle.AdaptadorJoystick
+  id: Joystick
+  ativo: 0
+  zonaMorta: 0.15
+  suavizacao: 0.35
+  inverterY: 0
+  inverterX: 0
+--- !u!114 &844736940
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 844736936}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9da8732107da748cab959e9994517a41, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SeriusGames.Entrada::SeriusGames.Entrada.AdaptadorImuUdp
+  id: IMU
+  ativo: 1
+  port: 5007
+  timeout: 0.6
+--- !u!114 &844736941
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 844736936}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d6b363d7b3301984ea8654c22f62da02, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VRCross.Controle.AdaptadorVozUdp
+  id: Voz
+  ativo: 0
+  port: 5006
+  timeout: 0.6
+--- !u!114 &844736942
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 844736936}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9da8732107da748cab959e9994517a41, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SeriusGames.Entrada::SeriusGames.Entrada.AdaptadorImuUdp
+  id: EMOTIV
+  ativo: 0
+  port: 5005
+  timeout: 0.6
+--- !u!114 &844736943
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 844736936}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a259bcbee39894a3da026cfbee4c8ca8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SeriusGames.Entrada::SeriusGames.Entrada.RoteadorEntrada
+  perfil: {fileID: 11400000, guid: 6b96dad94ecf3c745a7f15baa711b47e, type: 2}
+  ativo: 0
+  dispositivos:
+  - {fileID: 844736942}
+  - {fileID: 844736941}
+  - {fileID: 844736940}
+  - {fileID: 844736939}
+--- !u!4 &844736944
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 844736936}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &845943144
 GameObject:
   m_ObjectHideFlags: 0
@@ -18637,13 +18809,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::VRCross.CadeiraC400Controller
   rig: {fileID: 255091192}
   head: {fileID: 845943145}
-  locomotion: {fileID: 0}
+  locomotion: {fileID: 255091186}
   rodaDianteiraEsq: {fileID: 4155024721212887476}
   rodaDianteiraDir: {fileID: 3074359859497548412}
   rodaTraseiraEsq: {fileID: 357486341787158880}
   rodaTraseiraDir: {fileID: 5404743983117423298}
   raioDianteiro: 0.156
-  raioTraseiro: 0.083
+  raioTraseiro: 0.1
   tracksDianteiro: 0.63
   tracksTraseiro: 0.55
   aceleracaoLinear: 2.5
@@ -18652,7 +18824,7 @@ MonoBehaviour:
   atritoAngular: 240
   girarComOlhar: 1
   girarParado: 1
-  velocidadeGiro: 90
+  velocidadeGiro: 30
   zonaMortaGiro: 8
   somCadeira: {fileID: 9014936218559117332}
   volumeMaximo: 0.16
@@ -27073,3 +27245,4 @@ SceneRoots:
   - {fileID: 1928380784}
   - {fileID: 807687744}
   - {fileID: 1316752149}
+  - {fileID: 844736944}

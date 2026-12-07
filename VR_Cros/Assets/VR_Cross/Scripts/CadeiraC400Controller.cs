@@ -27,8 +27,10 @@ namespace VRCross
         public Transform rodaTraseiraDir;
 
         [Header("Geometria da C400 (metros)")]
-        public float raioDianteiro = 0.156f;
-        public float raioTraseiro = 0.083f;
+        [Tooltip("Pneu dianteiro 2.50 x 8; no modelo, diametro externo de 312 mm.")]
+        public float raioDianteiro = CadeiraC400Specs.RaioRodaDianteira;
+        [Tooltip("Pneu traseiro 200 x 50 do manual: diametro 200 mm, raio 100 mm.")]
+        public float raioTraseiro = CadeiraC400Specs.RaioRodaTraseira;
         public float tracksDianteiro = 0.63f;
         public float tracksTraseiro = 0.55f;
 
@@ -47,7 +49,7 @@ namespace VRCross
         public bool girarComOlhar = true;
         [Tooltip("Permite girar no proprio eixo mesmo sem andar (empurrando um lado só).")]
         public bool girarParado = true;
-        [Range(10f, 240f)] public float velocidadeGiro = 90f;
+        [Range(10f, 240f)] public float velocidadeGiro = 30f;
         [Range(0f, 45f)] public float zonaMortaGiro = 8f;
 
         [Header("Som da cadeira (baixo volume)")]
@@ -100,6 +102,19 @@ namespace VRCross
         }
 
         /// <summary>
+        /// Alinha a cadeira com a frente do rig. Usado ao entrar nos modos
+        /// modulares (EMOTIV/voz/IMU), em que a direcao vem do dispositivo e o
+        /// DirectLocomotion move o rig para frente.
+        /// </summary>
+        public void AlinharComRig()
+        {
+            yaw = 0f;
+            wAtual = 0f;
+            empurramentoAngular = 0f;
+            transform.localRotation = Quaternion.identity;
+        }
+
+        /// <summary>
         /// Passo unico da fisica diferencial. Publico para diagnostico em
         /// batchmode (onde Time.deltaTime e' zero); em jogo e' chamado por LateUpdate.
         /// </summary>
@@ -136,10 +151,23 @@ namespace VRCross
                 if (olhar.sqrMagnitude > 0.000001f)
                 {
                     olhar.Normalize();
-                    float alvo = Mathf.Atan2(olhar.x, olhar.z) * Mathf.Rad2Deg;
-                    float diff = Mathf.DeltaAngle(yaw, alvo);
-                    if (Mathf.Abs(diff) > zonaMortaGiro)
-                        omegaAlvo = Mathf.Clamp(diff, -velocidadeGiro, velocidadeGiro);
+
+                    // 'yaw' e' local em relacao ao pai (rig). Converter o olhar
+                    // para o espaco do pai evita giro duplo quando o rig ja foi
+                    // rotacionado por um modo modular.
+                    Vector3 olharLocal = transform.parent != null
+                        ? transform.parent.InverseTransformDirection(olhar)
+                        : olhar;
+                    olharLocal.y = 0f;
+
+                    if (olharLocal.sqrMagnitude > 0.000001f)
+                    {
+                        olharLocal.Normalize();
+                        float alvo = Mathf.Atan2(olharLocal.x, olharLocal.z) * Mathf.Rad2Deg;
+                        float diff = Mathf.DeltaAngle(yaw, alvo);
+                        if (Mathf.Abs(diff) > zonaMortaGiro)
+                            omegaAlvo = Mathf.Clamp(diff, -velocidadeGiro, velocidadeGiro);
+                    }
                 }
             }
             empurramentoAngular = omegaAlvo;

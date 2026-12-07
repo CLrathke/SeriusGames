@@ -58,7 +58,7 @@ MonoBehaviour:
   rodaTraseiraEsq: {fileID: 426636912998641520}
   rodaTraseiraDir: {fileID: 5340198132245968082}
   raioDianteiro: 0.156
-  raioTraseiro: 0.083
+  raioTraseiro: 0.1
   tracksDianteiro: 0.63
   tracksTraseiro: 0.55
   aceleracaoLinear: 2.5
@@ -67,7 +67,7 @@ MonoBehaviour:
   atritoAngular: 240
   girarComOlhar: 1
   girarParado: 1
-  velocidadeGiro: 90
+  velocidadeGiro: 30
   zonaMortaGiro: 8
   somCadeira: {fileID: 0}
   volumeMaximo: 0.16
@@ -94,7 +94,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: d827a1a0a9dbb423d8f907536525bd40, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0.083
+      value: 0.1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: d827a1a0a9dbb423d8f907536525bd40, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1.204819
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: d827a1a0a9dbb423d8f907536525bd40, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 1.204819
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: d827a1a0a9dbb423d8f907536525bd40, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 1.204819
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: d827a1a0a9dbb423d8f907536525bd40, type: 3}
       propertyPath: m_LocalPosition.z
@@ -1598,7 +1610,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 405d1021d215b407289542588e081446, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0.083
+      value: 0.1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 405d1021d215b407289542588e081446, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1.204819
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 405d1021d215b407289542588e081446, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 1.204819
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 405d1021d215b407289542588e081446, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 1.204819
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 405d1021d215b407289542588e081446, type: 3}
       propertyPath: m_LocalPosition.z

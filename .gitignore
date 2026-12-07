@@ -54,3 +54,13 @@ Backups/
 .removed-*/
 .venv/
 __pycache__/
+
+# Arquivos gerados pela ponte EMOTIV/Unity (nao versionar)
+ExoWorld/Bridge/calib_debug.json
+ExoWorld/Bridge/com_debug.json
+ExoWorld/Bridge/gizmo_debug.json
+ExoWorld/Bridge/imu_debug.json
+
+# Recuperacao gerada pelo Unity
+VR_Cros/Assets/_Recovery/
+VR_Cros/Assets/_Recovery.meta

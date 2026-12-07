@@ -52,6 +52,18 @@ STALE_S = 3.0
 ACOES_FRENTE = {"push", "frente", "forward", "up"}
 ACOES_PARAR = {"neutral", "parar", "stop"}
 
+
+def eixo_wsad(valor, limiar):
+    """Converte a IMU em botao digital: -1, 0 ou +1 (igual WSAD).
+
+    Passou do limiar, ativa a direcao; voltou para dentro do limiar, solta.
+    """
+    if valor >= limiar:
+        return 1.0
+    if valor <= -limiar:
+        return -1.0
+    return 0.0
+
 def mix(c1, c2, t):
     t = min(max(t, 0.0), 1.0)
     a = [int(c1[i:i + 2], 16) for i in (1, 3, 5)]
@@ -121,8 +133,12 @@ def autorizar(cx):
     raise ultimo
 
 
-def open_session(cx, q=None, stop=None):
-    """Fluxo oficial: getUserLogin -> requestAccess -> authorize."""
+def open_session(cx, q=None, stop=None, somente_mot=False):
+    """Fluxo oficial: getUserLogin -> requestAccess -> authorize.
+
+    somente_mot=True segue a referencia controle_imu.py: inscreve apenas o
+    stream 'mot' (IMU), sem perfil/stream de imagetica ('com').
+    """
     def aviso(txt, cor=YELLOW):
         if q is not None:
             q.put(("status", txt, cor))
@@ -173,19 +189,21 @@ def open_session(cx, q=None, stop=None):
         else:
             raise RuntimeError("Headset nao conectou a tempo")
 
-    # O stream 'com' só modula com um perfil treinado carregado.
-    try:
-        atual = cx.call("getCurrentProfile", cortexToken=token,
-                        headset=hsid) or {}
-        if atual.get("name") != PERFIL_MC:
-            cx.call("setupProfile", cortexToken=token, headset=hsid,
-                    profile=PERFIL_MC, status="load")
-        atual = cx.call("getCurrentProfile", cortexToken=token,
-                        headset=hsid) or {}
-        aviso(f"Perfil de imagética: {atual.get('name') or 'NENHUM'}",
-              GREEN if atual.get("name") else YELLOW)
-    except Exception as e:
-        aviso(f"Nao foi possivel carregar o perfil '{PERFIL_MC}': {e}", YELLOW)
+    # O stream 'com' só modula com um perfil treinado carregado. No modo
+    # somente_mot ele nem e inscrito, entao nao existe perfil para carregar.
+    if not somente_mot:
+        try:
+            atual = cx.call("getCurrentProfile", cortexToken=token,
+                            headset=hsid) or {}
+            if atual.get("name") != PERFIL_MC:
+                cx.call("setupProfile", cortexToken=token, headset=hsid,
+                        profile=PERFIL_MC, status="load")
+            atual = cx.call("getCurrentProfile", cortexToken=token,
+                            headset=hsid) or {}
+            aviso(f"Perfil de imagética: {atual.get('name') or 'NENHUM'}",
+                  GREEN if atual.get("name") else YELLOW)
+        except Exception as e:
+            aviso(f"Nao foi possivel carregar o perfil '{PERFIL_MC}': {e}", YELLOW)
 
     try:
         session = cx.call("createSession", cortexToken=token,
@@ -196,8 +214,10 @@ def open_session(cx, q=None, stop=None):
         cx.call("activateSession", cortexToken=token, session=session)
 
     # com = IMAGÉTICA (push/neutral) -> FRENTE/PARAR; mot = IMU (cabeça).
+    # somente_mot segue controle_imu.py e inscreve apenas 'mot'.
+    streams = ["mot"] if somente_mot else ["mot", "com"]
     sub = cx.call("subscribe", cortexToken=token, session=session,
-                  streams=["mot", "com"])
+                  streams=streams)
 
     lista = sub.get("success") or sub.get("streams") or []
     cols = {}
@@ -206,7 +226,7 @@ def open_session(cx, q=None, stop=None):
         if nome:
             cols[nome] = s.get("cols") or []
 
-    if not cols.get("com"):
+    if not somente_mot and not cols.get("com"):
         aviso("Stream de IMAGÉTICA (com) indisponível", YELLOW)
 
     try:
@@ -279,7 +299,8 @@ def headset_worker(q, stop, state, args):
     try:
         q.put(("status", "Conectando ao Cortex...", YELLOW))
         cx = Cortex()
-        token, session, hsid, cols, acoes = open_session(cx, q, stop)
+        token, session, hsid, cols, acoes = open_session(
+            cx, q, stop, somente_mot=args.somente_mot)
 
         com_cols = list(cols.get("com") or DEFAULT_COM_COLS)
         mot_cols = list(cols.get("mot") or [])
@@ -299,8 +320,10 @@ def headset_worker(q, stop, state, args):
 
         mapa_eixos = head._mapa(mot_cols)
         eixos = "+".join(k.upper() for k, v in mapa_eixos.items() if v) or "?"
+        origem = ("SOMENTE IMU (mot)" if args.somente_mot
+                  else f"IMAGÉTICA={com_cols}")
         q.put(("status",
-               f"Headset {hsid} OK | IMAGÉTICA={com_cols} | "
+               f"Headset {hsid} OK | {origem} | "
                f"eixos={eixos} | acoes={acoes}",
                GREEN))
         q.put(("headset", True))
@@ -558,10 +581,17 @@ class App:
         return lb
 
     def _build(self):
-        titulo = "TESTE - IMU + frente manual" if self.args.teste else "IMAGÉTICA anda / IMU move a cabeça"
+        if self.args.teste:
+            titulo = "TESTE - IMU + frente manual"
+        elif self.args.somente_mot:
+            titulo = "SOMENTE IMU (mot) - modo WSAD"
+        else:
+            titulo = "IMAGÉTICA anda / IMU move a cabeça"
         self._label(titulo, 15, BLUE, True).pack_configure(pady=(4, 0))
-        self._label("Pense em FRENTE (push) para andar. A cabeça controla a visão.",
-                    10, GRAY)
+        instrucao = ("Baixo=W · Cima=S · Olhar esquerda=A · Olhar direita=D."
+                     if self.args.somente_mot else
+                     "Pense em FRENTE (push) para andar. A cabeça controla a visão.")
+        self._label(instrucao, 10, GRAY)
         self.status = self._label("Iniciando...", 10, YELLOW, wraplength=480)
 
         # Painel de calibragem: UMA pose, automática, com feedback por eixo.
@@ -630,7 +660,9 @@ class App:
             self.btn_desconectar.pack(side=tk.LEFT, padx=4)
 
             origem = tk.Label(
-                self.root, text="SINAL PARA ANDAR: IMAGÉTICA (push / neutral)",
+                self.root,
+                text=("SINAL: SOMENTE IMU (mot)" if self.args.somente_mot else
+                      "SINAL PARA ANDAR: IMAGÉTICA (push / neutral)"),
                 bg=BG, fg=GREEN, font=("Arial", 9, "bold"))
             origem.pack(pady=(2, 0))
 
@@ -640,7 +672,8 @@ class App:
         self.state_label = self._label("AGUARDANDO", 19, GRAY, True)
 
         self.mod_label = self._label(
-            "IMAGÉTICA / MODULAÇÃO  (verde = mais 'push')",
+            ("IMU / WSAD  (pitch = W/S, yaw = A/D)" if self.args.somente_mot else
+             "IMAGÉTICA / MODULAÇÃO  (verde = mais 'push')"),
             12, FG, True)
         self.mod_label.pack_configure(pady=(6, 0))
         self.bar = tk.Canvas(self.root, width=520, height=50,
@@ -966,27 +999,38 @@ class App:
             sinal_vivo = imu_vivo = calibrado = True
             forward = self.test_forward
             turn = self.test_turn
-            cabeca = (self.test_turn, 0.0, 0.0)
+            # No modo EMOTIV/IMU (WSAD), pitch = W/S e yaw = A/D.
+            cabeca = (self.test_turn, 1.0 if self.test_forward else 0.0, 0.0)
         else:
-            sinal_vivo = (self.last_mc is not None
-                          and now - self.last_mc <= STALE_S)
             imu_vivo = (self.last_head is not None
                         and now - self.last_head <= STALE_S)
             turn = 0.0  # o corpo gira junto com o olhar (CameraHeightFix)
             cabeca = self.cabeca if (imu_vivo and calibrado) else (0.0, 0.0, 0.0)
 
-            if not sinal_vivo or self.pow < self.args.pow_off:
+            if self.args.somente_mot:
+                # Referencia controle_imu.py: somente 'mot'. Modo WSAD:
+                # pitch = W/S e yaw = A/D, enviados como -1, 0 ou +1.
+                sinal_vivo = imu_vivo and calibrado
+                y, p, _ = cabeca
+                cabeca = (eixo_wsad(y, self.args.yaw_limiar),
+                          eixo_wsad(p, self.args.pitch_limiar), 0.0)
                 forward = False
                 self.candidate = None
             else:
-                alvo = str(self.act).strip().lower()
-                if alvo in ACOES_FRENTE and self.pow >= self.args.pow_on:
-                    if alvo != self.candidate:
-                        self.candidate, self.candidate_since = alvo, now
-                    forward = (now - self.candidate_since >= self.args.dwell)
-                else:
+                sinal_vivo = (self.last_mc is not None
+                              and now - self.last_mc <= STALE_S)
+                if not sinal_vivo or self.pow < self.args.pow_off:
                     forward = False
                     self.candidate = None
+                else:
+                    alvo = str(self.act).strip().lower()
+                    if alvo in ACOES_FRENTE and self.pow >= self.args.pow_on:
+                        if alvo != self.candidate:
+                            self.candidate, self.candidate_since = alvo, now
+                        forward = (now - self.candidate_since >= self.args.dwell)
+                    else:
+                        forward = False
+                        self.candidate = None
 
         self.forward_atual = forward
         self.udp.send(self.act, self.pow, forward, turn,
@@ -1010,10 +1054,11 @@ class App:
         elif not calibrado:
             texto, cor = "CALIBRE A IMU", YELLOW
         elif not sinal_vivo:
-            texto, cor = "SEM IMAGETICA", RED
+            texto, cor = ("SEM IMU" if self.args.somente_mot
+                          else "SEM IMAGETICA"), RED
         elif not imu_vivo:
             texto, cor = "SEM IMU", RED
-        elif self.pow < self.args.pow_off:
+        elif not self.args.somente_mot and self.pow < self.args.pow_off:
             texto, cor = "PARADO - aumente a forca", YELLOW
         elif not forward and self.candidate is not None:
             texto, cor = "CONFIRMANDO FRENTE...", YELLOW
@@ -1028,7 +1073,8 @@ class App:
         elif turn < 0:
             texto, cor = "VIRANDO ESQUERDA", GREEN
         else:
-            texto, cor = "PARADO - pense em FRENTE", YELLOW
+            texto, cor = ("PARADO - incline a cabeca" if self.args.somente_mot
+                          else "PARADO - pense em FRENTE"), YELLOW
 
         self.state_label.config(text=texto, fg=cor)
 
@@ -1063,6 +1109,13 @@ def main():
     ap.add_argument("--udp-port", type=int, default=5005)
     ap.add_argument("--teste", action="store_true",
                     help="Modo manual, sem headset")
+    ap.add_argument("--somente-mot", action="store_true",
+                    help="Usa apenas o stream 'mot' (IMU), como controle_imu.py; "
+                         "nao inscreve nem usa imagetica ('com')")
+    ap.add_argument("--pitch-limiar", type=float, default=0.25,
+                    help="WSAD: inclinacao para ativar W/S (0.25 ~= 5 graus)")
+    ap.add_argument("--yaw-limiar", type=float, default=0.20,
+                    help="WSAD: olhar para o lado para ativar A/D (0.20 ~= 9 graus)")
     ap.add_argument("--auto-conectar", action="store_true",
                     help="Conecta ao Cortex e calibra a IMU automaticamente")
     ap.add_argument("--pow-on", type=float, default=0.55,
@@ -1079,6 +1132,8 @@ def main():
 
     if not 0 <= args.pow_off < args.pow_on <= 1:
         ap.error("Exija 0 <= pow-off < pow-on <= 1")
+    if not 0 <= args.pitch_limiar < 1 or not 0 <= args.yaw_limiar < 1:
+        ap.error("Os limiares WSAD devem ficar entre 0 e 1")
 
     App(args).root.mainloop()
 

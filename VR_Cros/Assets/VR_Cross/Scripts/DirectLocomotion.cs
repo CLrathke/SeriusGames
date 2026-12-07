@@ -1,9 +1,11 @@
 using SeriusGames.Entrada;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using VRCross.Controle;
 
 /// <summary>
 /// Movimento direto do XR Origin. A velocidade é literal em metros por segundo.
+/// Padrao atual: nivel 1 estimado da C400 = 0,36 m/s (1,29 km/h); re = 62,5%.
 ///
 /// Anti-drift: suavização do stick + histerese + confirmação de frames.
 ///
@@ -27,8 +29,10 @@ public class DirectLocomotion : MonoBehaviour
     public Transform head;
 
     [Header("Velocidade")]
-    [Tooltip("Metros por segundo. Valor literal, sem multiplicadores. 0,97 m/s = 3,5 km/h.")]
-    public float speed = 0.97f;
+    [Tooltip("Metros por segundo. Nivel 1 estimado da C400: 4 mph / 5 = 0,36 m/s (1,29 km/h).")]
+    public float speed = CadeiraC400Specs.VelocidadeNivel1;
+    [Tooltip("Fator da re em relacao a frente. Manual C400: 2,5 mph / 4 mph = 0,625.")]
+    [Range(0.1f, 1f)] public float backwardSpeedFactor = CadeiraC400Specs.FatorRe;
     [Range(0f, 0.5f)] public float deadzone = 0.15f;
     [Range(1f, 3f)] public float responseCurve = 1.2f;
 
@@ -43,8 +47,10 @@ public class DirectLocomotion : MonoBehaviour
     public float bodyRadius = 0.3f;
     [Tooltip("Altura do CharacterController em metros.")]
     public float bodyHeight = 1.8f;
-    [Tooltip("Altura máxima de degrau que o controller transpõe.")]
-    public float stepHeight = 0.2f;
+    [Tooltip("Altura máxima de degrau. Manual C400: 2,4 pol. = 0,061 m.")]
+    public float stepHeight = CadeiraC400Specs.ObstaculoMaximo;
+    [Tooltip("Inclinação máxima em graus. Manual C400: 10 graus.")]
+    [Range(0f, 45f)] public float slopeLimit = CadeiraC400Specs.InclinacaoMaximaGraus;
 
     [Header("EEG (Emotiv Insight) - DESLIGADO no controle tradicional")]
     [Tooltip("Desligado = somente teclado/joystick movem o jogador.")]
@@ -57,6 +63,20 @@ public class DirectLocomotion : MonoBehaviour
     [Header("Entrada modular (opcional)")]
     [Tooltip("Roteador de dispositivos externos. Vazio = comportamento atual.")]
     public RoteadorEntrada entradaModular;
+
+    [Header("Modos de controle")]
+    [Tooltip("Falso = ignora teclado/joystick nativos (modo EMOTIV, voz ou IMU).")]
+    public bool aceitarControlesNativos = true;
+    [Tooltip("Verdadeiro = o giro vem de entradaModular.Estado.Giro.")]
+    public bool aceitarGiroModular = false;
+    [Tooltip("Verdadeiro = anda na direcao da cadeira (rig), nao do olhar.")]
+    public bool moverNaDirecaoDoRig = false;
+    [Tooltip("Graus por segundo do giro modular quando a cadeira esta parada.")]
+    public float giroModularVelocidade = 90f;
+    [Tooltip("Graus por segundo do giro no proprio eixo (sem andar). Reduzido para simular uma cadeira mais realista.")]
+    public float giroModularVelocidadeParado = 30f;
+    [Tooltip("Raio minimo de giro da C400. Manual: 26 pol. = 0,6604 m. Usado para limitar o giro enquanto anda.")]
+    public float raioMinimoGiro = CadeiraC400Specs.RaioMinimoGiro;
 
     private InputAction stickAction;
     private Vector2 smoothedInput;
@@ -95,7 +115,7 @@ public class DirectLocomotion : MonoBehaviour
             controller.height = bodyHeight;
             controller.center = new Vector3(0f, bodyHeight * 0.5f, 0f);
             controller.stepOffset = stepHeight;
-            controller.slopeLimit = 45f;
+            controller.slopeLimit = slopeLimit;
             controller.skinWidth = 0.03f;
             controller.detectCollisions = true;
             // Piso e rampa não são paredes: o Y é controlado pelo RampGroundFollow.
@@ -124,6 +144,12 @@ public class DirectLocomotion : MonoBehaviour
         stickBias = Vector2.zero;
         stickCalibrado = false;
         exigirSoltoTeclado = false;
+
+        // Garantia final do menu de modos: este OnEnable pertence a um objeto
+        // que ja esta na cena e executa em todo Play, inclusive com Reload
+        // Domain/Scene desligados. Se o setup de Editor ja existir, Garantir()
+        // retorna sem criar nada.
+        InicializadorControleRuntime.Garantir();
     }
 
     private void OnDisable()
@@ -182,6 +208,10 @@ public class DirectLocomotion : MonoBehaviour
     /// </summary>
     private Vector2 LerManual()
     {
+        // Nos modos modulares (EMOTIV/voz/IMU) o teclado e o stick nativos ficam
+        // desligados para nao competir com o dispositivo escolhido no menu.
+        if (!aceitarControlesNativos) return Vector2.zero;
+
         var kb = Keyboard.current;
         Vector2 teclado = Vector2.zero;
         if (kb != null)
@@ -229,10 +259,51 @@ public class DirectLocomotion : MonoBehaviour
     {
         Vector2 raw = LerManual();
 
-        // Entrada modular so entra quando teclado/XR estao parados. Se o campo
-        // estiver vazio (padrao), nada muda em relacao ao comportamento atual.
-        if (raw.sqrMagnitude <= 0.0001f && entradaModular != null)
+        bool modularAtivo = entradaModular != null && entradaModular.ativo;
+        bool pararModular = false;
+
+        if (modularAtivo)
+        {
+            EstadoControle estado = entradaModular.Estado;
+
+            // Giro modular: a direcao da cadeira vem do dispositivo escolhido
+            // (pitch/yaw do EMOTIV, comandos de voz ou eixo X do joystick).
+            // Para respeitar o raio minimo de giro da C400 (0,6604 m), o giro
+            // enquanto anda e limitado a v/r. Parada, gira no proprio eixo.
+            if (aceitarGiroModular)
+            {
+                float velocidadeLinearModular = Mathf.Abs(estado.Movimento.y) > 0.01f
+                    ? speed * (estado.Movimento.y < 0f ? backwardSpeedFactor : 1f)
+                    : 0f;
+
+                if (velocidadeLinearModular > 0.001f)
+                    giroModularVelocidade = Mathf.Rad2Deg
+                        * velocidadeLinearModular
+                        / Mathf.Max(0.01f, raioMinimoGiro);
+                else
+                    giroModularVelocidade = giroModularVelocidadeParado;
+
+                ApplyGiroModular(estado.Giro);
+            }
+
+            pararModular = estado.Parar;
+
+            // Movimento modular so entra quando nao ha comando nativo concorrente.
+            if (!pararModular && raw.sqrMagnitude <= 0.0001f)
+                raw = estado.Movimento;
+        }
+        else if (raw.sqrMagnitude <= 0.0001f && entradaModular != null)
+        {
+            // Compatibilidade: roteador desligado publica estado zerado.
             raw = entradaModular.Estado.Movimento;
+        }
+
+        // "Parar" (voz ou botao) tem prioridade e congela a cadeira neste frame.
+        if (pararModular)
+        {
+            Parar();
+            return;
+        }
 
         // Joystick/teclado são a única fonte de movimento (EEG desligado).
         if (raw.sqrMagnitude > 0.0001f)
@@ -270,7 +341,7 @@ public class DirectLocomotion : MonoBehaviour
         if (eegReceiver.Forward)
         {
             // A ponte já aplicou limiar de força, histerese e dwell. Aqui o
-            // comando é cheio para chegar aos 0,97 m/s alvo (o 'pow' da ponte
+            // comando é cheio para chegar à velocidade alvo (o 'pow' da ponte
             // é só confiança do classificador, não intensidade do passo).
             MoveWithInput(new Vector2(0f, 1f), Time.deltaTime);
         }
@@ -281,6 +352,17 @@ public class DirectLocomotion : MonoBehaviour
     {
         if (Mathf.Abs(turn) < 0.01f || rig == null) return;
         rig.Rotate(Vector3.up, turn * eegTurnSpeed * Time.deltaTime, Space.World);
+    }
+
+    /// <summary>
+    /// Giro vindo do modo modular (-1..1). Mantem a cadeira alinhada com o rig,
+    /// entao a frente do rig e' a frente da cadeira.
+    /// </summary>
+    private void ApplyGiroModular(float giro)
+    {
+        if (!aceitarGiroModular || rig == null) return;
+        if (Mathf.Abs(giro) < 0.01f) return;
+        rig.Rotate(Vector3.up, giro * giroModularVelocidade * Time.deltaTime, Space.World);
     }
 
     /// <summary>Aplica o movimento. Usado pelo Update e pelos diagnósticos.</summary>
@@ -299,14 +381,19 @@ public class DirectLocomotion : MonoBehaviour
         if (scaled < 0.05f) return;
         input = input / magnitude * scaled;
 
-        Vector3 forward = Vector3.ProjectOnPlane(head.forward, Vector3.up);
+        // No modo padrao a direcao e' o olhar (comportamento atual do VR Cros).
+        // Nos modos modulares a direcao e' a frente do rig/cadeira.
+        Transform direcao = moverNaDirecaoDoRig ? rig : head;
+        Vector3 forward = Vector3.ProjectOnPlane(direcao.forward, Vector3.up);
         if (forward.sqrMagnitude < 0.0001f) return;
         forward.Normalize();
 
         Vector3 velocity = forward * input.y;
         if (velocity.sqrMagnitude > 1f) velocity.Normalize();
 
-        Vector3 delta = velocity * speed * deltaTime;
+        // Manual C400: a re e mais lenta que a frente (2,5 mph contra 4 mph).
+        float velocidadeAtual = speed * (input.y < 0f ? backwardSpeedFactor : 1f);
+        Vector3 delta = velocity * velocidadeAtual * deltaTime;
         VelocityRequested = delta.magnitude / Mathf.Max(0.0001f, deltaTime);
 
         // O pedido de movimento e sempre horizontal (ProjectOnPlane acima).
