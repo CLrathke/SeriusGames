@@ -194,7 +194,9 @@ public class CorridaCronometro : MonoBehaviour
     }
 
     static string CaminhoArquivo() =>
-        Path.Combine(Application.persistentDataPath, "VR_Cros", "tempos_corrida.json");
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+            "Metricas VR_Cros", "tempos_corrida.json");
 
     static void SalvarTempo(float segundos, AvaliadorControleFaixa avaliador)
     {
