@@ -82,6 +82,14 @@ public static class ConfigurarControleCompleto
         gerenciador.locomotion = locomotion;
         gerenciador.cadeira = cadeira;
 
+        var real = Obter<CadeiraRealControl>(raiz);
+        real.adaptador = emotiv;
+        real.roteador = roteador;
+        real.locomotion = locomotion;
+        real.cadeira = cadeira;
+        real.gerenciador = gerenciador;
+        EditorUtility.SetDirty(real);
+
         if (locomotion != null)
         {
             locomotion.entradaModular = roteador;
@@ -132,10 +140,12 @@ public static class ConfigurarControleCompleto
 
         perfil.mapeamentos.Clear();
 
-        // EMOTIV (imagética): o "push" da imagética move para frente.
-        // O yaw calibrado da cabeça gira; a imagética não gera giro.
+        // EMOTIV: imagética move para frente; yaw calibrado da cabeça gira.
+        // pitch também é mapeado para o modo IMU-only (--somente-mot), em que
+        // a ponte envia comandos digitais estáveis (-1/0/+1).
         Add(perfil, "EMOTIV", "forward", AcaoEntrada.MovimentoY, 1.3f, 0.08f, false);
-        Add(perfil, "EMOTIV", "yaw", AcaoEntrada.Giro, 1.2f, 0.08f, false);
+        Add(perfil, "EMOTIV", "pitch", AcaoEntrada.MovimentoY, 1.0f, 0.15f, false);
+        Add(perfil, "EMOTIV", "yaw", AcaoEntrada.Giro, 1.2f, 0.25f, false);
 
         // Voz: comandos pontuais da ponte_voz.py.
         Add(perfil, "Voz", "forward", AcaoEntrada.MovimentoY, 1f, 0.10f, false);
@@ -144,11 +154,9 @@ public static class ConfigurarControleCompleto
         Add(perfil, "Voz", "iniciar", AcaoEntrada.Iniciar, 1f, 0.50f, false);
         Add(perfil, "Voz", "parar", AcaoEntrada.Parar, 1f, 0.50f, false);
 
-        // EMOTIV (só IMU): usa apenas a cabeça, sem imagética.
-        // pitch = frente/ré; yaw = girar. Funciona com --somente-mot e
-        // com a ponte completa (que envia pitch/yaw calibrados).
-        Add(perfil, "IMU", "pitch", AcaoEntrada.MovimentoY, 1.3f, 0.05f, false);
-        Add(perfil, "IMU", "yaw", AcaoEntrada.Giro, 1.2f, 0.08f, false);
+        // IMU genérico (porta 5007): mesmo contrato do EMOTIV.
+        Add(perfil, "IMU", "pitch", AcaoEntrada.MovimentoY, 1.3f, 0.10f, false);
+        Add(perfil, "IMU", "yaw", AcaoEntrada.Giro, 1.2f, 0.25f, false);
 
         // Joystick modular opcional.
         Add(perfil, "Joystick", "axisY", AcaoEntrada.MovimentoY, 1f, 0.12f, false);

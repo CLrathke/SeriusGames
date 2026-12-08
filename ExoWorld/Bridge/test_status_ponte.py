@@ -15,6 +15,8 @@ import unittest
 
 import emotiv_imagery_to_unity as ponte
 import imu_head as head
+import insight_tilt as tilt
+import math
 
 
 CAMPOS_STATUS = {
@@ -90,6 +92,93 @@ class TestZonaNeutraCabeca(unittest.TestCase):
         v, ativo = ponte.zona_neutra(0.10, ativo, 0.28, 0.20)
         self.assertEqual(v, 0.0)
         self.assertFalse(ativo)
+
+
+class TestFiltroDirecao(unittest.TestCase):
+    """Porta do LeitorIMU: proporcional, histerese, dwell e eixo dominante."""
+
+    def _filtro(self, **kw):
+        padrao = dict(libera=15.0, solta=9.0, max_ang=35.0,
+                      margem=5.0, dwell=0.0, media=1)
+        padrao.update(kw)
+        return ponte.FiltroDirecao(**padrao)
+
+    def test_frente_proporcional(self):
+        f = self._filtro()
+        p, t = f.update(25.0, 0.0, 0.0)
+        self.assertAlmostEqual(p, 0.5, places=3)  # (25-15)/(35-15)
+        self.assertEqual(t, 0.0)
+
+    def test_re_proporcional(self):
+        f = self._filtro()
+        p, t = f.update(-25.0, 0.0, 0.0)
+        self.assertAlmostEqual(p, -0.5, places=3)
+        self.assertEqual(t, 0.0)
+
+    def test_direita_usa_roll_positivo(self):
+        # Geometria real (angulos_por_calib): inclinar à direita = roll positivo.
+        f = self._filtro()
+        p, t = f.update(0.0, 25.0, 0.0)
+        self.assertAlmostEqual(t, 0.5, places=3)
+        self.assertEqual(p, 0.0)
+
+    def test_esquerda_usa_roll_negativo(self):
+        f = self._filtro()
+        p, t = f.update(0.0, -25.0, 0.0)
+        self.assertAlmostEqual(t, -0.5, places=3)
+        self.assertEqual(p, 0.0)
+
+    def test_parada_imediata(self):
+        f = self._filtro(dwell=0.12)
+        f.update(25.0, 0.0, 0.0)
+        self.assertGreater(f.update(25.0, 0.0, 0.2)[0], 0.0)
+        # Voltou abaixo de 'solta': para na hora, sem dwell.
+        p, t = f.update(5.0, 0.0, 0.21)
+        self.assertEqual((p, t), (0.0, 0.0))
+
+    def test_histerese_mantem_acima_de_solta(self):
+        f = self._filtro()
+        self.assertEqual(f.update(12.0, 0.0, 0.0), (0.0, 0.0))
+        self.assertGreater(f.update(20.0, 0.0, 0.1)[0], 0.0)
+        # 12° está abaixo de 'libera' (15), mas acima de 'solta' (9):
+        # continua andando, com intensidade proporcional a partir de 9°.
+        p, _ = f.update(12.0, 0.0, 0.2)
+        self.assertGreater(p, 0.0)
+        self.assertAlmostEqual(p, (12.0 - 9.0) / (35.0 - 9.0), places=3)
+        self.assertEqual(f.update(8.0, 0.0, 0.3), (0.0, 0.0))
+
+    def test_dwell_atrasa_entrada(self):
+        f = self._filtro(dwell=0.12)
+        self.assertEqual(f.update(20.0, 0.0, 0.0), (0.0, 0.0))
+        self.assertEqual(f.update(20.0, 0.0, 0.10), (0.0, 0.0))
+        self.assertGreater(f.update(20.0, 0.0, 0.13)[0], 0.0)
+
+    def test_margem_mantem_eixo_dominante(self):
+        f = self._filtro()
+        p, t = f.update(20.0, 0.0, 0.0)  # pitch claro -> frente
+        self.assertGreater(p, 0.0)
+        self.assertEqual(t, 0.0)
+        # Roll fica dominante, mas a diferença (1°) está dentro da margem:
+        # não troca de eixo por ruído diagonal.
+        p, t = f.update(19.0, 20.0, 0.1)
+        self.assertGreater(p, 0.0)
+        self.assertEqual(t, 0.0)
+        # Diferença grande: troca para direita.
+        p, t = f.update(10.0, 25.0, 0.2)
+        self.assertEqual(p, 0.0)
+        self.assertGreater(t, 0.0)
+
+    def test_diagonal_no_neutro_nao_escolhe_eixo(self):
+        # Igual ao controle real: diagonal ambígua (dentro da margem) não
+        # escolhe eixo; a cadeira fica parada até um eixo dominar.
+        f = self._filtro()
+        self.assertEqual(f.update(20.0, 18.0, 0.0), (0.0, 0.0))
+
+    def test_mediana_espera_janela(self):
+        f = self._filtro(media=3)
+        self.assertEqual(f.update(25.0, 0.0, 0.0), (0.0, 0.0))
+        self.assertEqual(f.update(25.0, 0.0, 0.1), (0.0, 0.0))
+        self.assertGreater(f.update(25.0, 0.0, 0.2)[0], 0.0)
 
 
 class TestCompensadorDeriva(unittest.TestCase):
@@ -318,6 +407,78 @@ class TestListenerComandos(unittest.TestCase):
         tipo, origem = fake.q.get_nowait()
         self.assertEqual(tipo, "calibrar_cmd")
         self.assertIn(origem, ("127.0.0.1", "localhost"))
+
+
+class TestGeometriaGravidade(unittest.TestCase):
+    """A correção definitiva: inclinação pura fica num eixo só (sem diagonal).
+
+    Usa a mesma geometria do controle_imu.py real (insight_tilt). O headset
+    tem 'cima' no eixo +X do frame dele; frente/direita são Y/Z.
+    """
+
+    def _calib(self):
+        # Eixos ortogonais: neutral=+X (cima), forward=+Y, right=+Z.
+        return {"neutral": (1.0, 0.0, 0.0),
+                "forward": (0.0, 1.0, 0.0),
+                "right": (0.0, 0.0, 1.0)}
+
+    def _g(self, ang_frente, ang_direita):
+        # Vetor gravidade inclinado a partir do neutro.
+        a, b = math.radians(ang_frente), math.radians(ang_direita)
+        return (math.cos(a) * math.cos(b),
+                math.sin(a) * math.cos(b),
+                math.cos(a) * math.sin(b))
+
+    def test_inclinacao_pura_frente_so_pitch(self):
+        p, r = tilt.angulos_por_calib(self._g(30, 0), self._calib())
+        self.assertAlmostEqual(p, 30.0, places=3)
+        self.assertAlmostEqual(r, 0.0, places=3)
+
+    def test_inclinacao_pura_direita_so_roll(self):
+        p, r = tilt.angulos_por_calib(self._g(0, 30), self._calib())
+        self.assertAlmostEqual(p, 0.0, places=3)
+        self.assertAlmostEqual(r, 30.0, places=3)
+
+    def test_filtro_mapeia_direita_correta(self):
+        # roll>0 = direita, pitch>0 = frente (convenção da cadeira real).
+        f = ponte.FiltroDirecao(libera=15, solta=9, max_ang=35,
+                                margem=5, dwell=0.0, media=1)
+        p, r = tilt.angulos_por_calib(self._g(0, 25), self._calib())
+        pc, tc = f.update(p, r, 0.0)
+        self.assertEqual(pc, 0.0)
+        self.assertGreater(tc, 0.0)  # direita
+
+    def test_amostra_real_nao_vira_diagonal(self):
+        # Amostra do teste de 12:22:15: o quaternion dizia pitch 16 / roll 27,
+        # mas a gravidade mostra inclinação num eixo só. Aqui conferimos que a
+        # geometria nova NÃO espalha a inclinação em dois eixos.
+        cols = ["COUNTER_MEMS", "INTERPOLATED_MEMS", "Q0", "Q1", "Q2", "Q3",
+                "ACCX", "ACCY", "ACCZ", "MAGX", "MAGY", "MAGZ"]
+        mot = [11, 0, 0.492879, -0.098022, 0.69519, 0.513977,
+               0.789197, -0.608408, -0.020264, 21.0, -17.0, 17.0]
+        g = tilt.amostra_unitaria(mot, cols)
+        self.assertIsNotNone(g)
+        # 'cima' do headset = ACC neutro salvo (~+X). Eixos frente/direita = Y/Z.
+        n = (0.9937649, -0.0983584, -0.0525059)
+        nn = math.sqrt(sum(x * x for x in n))
+        n = tuple(x / nn for x in n)
+        # Gram-Schmidt de Y e Z contra n.
+        def orth(v):
+            d = sum(v[i] * n[i] for i in range(3))
+            w = tuple(v[i] - d * n[i] for i in range(3))
+            m = math.sqrt(sum(x * x for x in w))
+            return tuple(x / m for x in w)
+        f = orth((0.0, 1.0, 0.0))
+        r = orth((0.0, 0.0, 1.0))
+        rd = sum(r[i] * f[i] for i in range(3))
+        r = tuple(r[i] - rd * f[i] for i in range(3))
+        m = math.sqrt(sum(x * x for x in r))
+        r = tuple(x / m for x in r)
+        calib = {"neutral": n, "forward": f, "right": r}
+        p, rr = tilt.angulos_por_calib(g, calib)
+        # Um eixo domina com folga; o outro fica pequeno (não 16/27).
+        self.assertGreater(max(abs(p), abs(rr)), 25.0)
+        self.assertLess(min(abs(p), abs(rr)), 6.0)
 
 
 if __name__ == "__main__":

@@ -34,13 +34,13 @@ public class DirectLocomotion : MonoBehaviour
     [Tooltip("Fator da re em relacao a frente. Manual C400: 2,5 mph / 4 mph = 0,625.")]
     [Range(0.1f, 1f)] public float backwardSpeedFactor = CadeiraC400Specs.FatorRe;
     [Range(0f, 0.5f)] public float deadzone = 0.15f;
-    [Range(1f, 3f)] public float responseCurve = 1.2f;
+    [Range(1f, 3f)] public float responseCurve = 1.0f;
 
     [Header("Anti-drift")]
     [Tooltip("Ajustado para responder a empurroes leves sem perder anti-drift.")]
     [Range(1, 12)] public int confirmFrames = 2;
     [Range(0f, 0.2f)] public float hysteresis = 0.02f;
-    [Range(0f, 0.9f)] public float inputSmoothing = 0.55f;
+    [Range(0f, 0.9f)] public float inputSmoothing = 0.3f;
 
     [Header("Corpo / colisão")]
     [Tooltip("Raio do CharacterController em metros.")]
@@ -78,12 +78,22 @@ public class DirectLocomotion : MonoBehaviour
     [Tooltip("Raio minimo de giro da C400. Manual: 26 pol. = 0,6604 m. Usado para limitar o giro enquanto anda.")]
     public float raioMinimoGiro = CadeiraC400Specs.RaioMinimoGiro;
 
+    [Header("Entrada modular direta (modo só IMU)")]
+    [Tooltip("Verdadeiro = usa o comando analógico da ponte direto, sem zona morta/confirmacao/suavizacao; aplica rampa curta e giro proporcional.")]
+    public bool entradaModularDireta = false;
+    [Tooltip("Tempo (s) para chegar à velocidade pedida.")]
+    [Range(0.05f, 1f)] public float rampaAceleracao = 0.05f;
+    [Tooltip("Tempo (s) para parar quando o comando volta ao neutro.")]
+    [Range(0.05f, 1f)] public float rampaDesaceleracao = 0.05f;
+
     private InputAction stickAction;
     private Vector2 smoothedInput;
     private int heldFrames;
     private CharacterController controller;
     private FootstepController footstep;
     private bool parado = true;
+    // Estado do caminho analógico direto (modo 3).
+    private float velocidadeDireta;
 
     // Anti-drift de hardware: o valor do stick no momento da leitura inicial e'
     // guardado como vies e subtraido de todas as leituras seguintes.
@@ -195,6 +205,7 @@ public class DirectLocomotion : MonoBehaviour
         smoothedInput = Vector2.zero;
         heldFrames = 0;
         VelocityRequested = 0f;
+        velocidadeDireta = 0f;
         if (!parado)
         {
             parado = true;
@@ -257,6 +268,17 @@ public class DirectLocomotion : MonoBehaviour
 
     private void Update()
     {
+        // Modo "só IMU" (3): o comando chega analógico e já filtrado pela ponte
+        // (mediana, histerese, dwell, eixo dominante). Aqui não repetimos nada
+        // disso — só aplicamos uma rampa curta e o giro proporcional à C400.
+        if (entradaModularDireta)
+        {
+            UpdateDireto(Time.deltaTime);
+            return;
+        }
+        // Ao sair do modo direto, garante que nenhuma velocidade fique pendente.
+        velocidadeDireta = 0f;
+
         Vector2 raw = LerManual();
 
         bool modularAtivo = entradaModular != null && entradaModular.ativo;
@@ -344,6 +366,99 @@ public class DirectLocomotion : MonoBehaviour
             // comando é cheio para chegar à velocidade alvo (o 'pow' da ponte
             // é só confiança do classificador, não intensidade do passo).
             MoveWithInput(new Vector2(0f, 1f), Time.deltaTime);
+        }
+    }
+
+    /// <summary>
+    /// Caminho analógico direto (modo "só IMU"). O comando da ponte já vem
+    /// filtrado (-1..1 em frente/ré e giro); aqui só aplicamos a rampa curta
+    /// da C400 e o giro proporcional à velocidade real.
+    /// </summary>
+    private void UpdateDireto(float deltaTime)
+    {
+        if (entradaModular == null) return;
+
+        EstadoControle estado = entradaModular.Estado;
+
+        // "Parar" (botão/voz) continua tendo prioridade.
+        if (estado.Parar)
+        {
+            Parar();
+            return;
+        }
+
+        float alvo = Mathf.Clamp(estado.Movimento.y, -1f, 1f);
+        float giro = Mathf.Clamp(estado.Giro, -1f, 1f) * (aceitarGiroModular ? 1f : 0f);
+
+        // Rampa: acelera em rampaAceleracao e freia em rampaDesaceleracao.
+        // A reversão passa por zero naturalmente (freia e depois acelera).
+        float rampa = Mathf.Abs(alvo) >= Mathf.Abs(velocidadeDireta)
+            ? rampaAceleracao
+            : rampaDesaceleracao;
+        velocidadeDireta = Mathf.MoveTowards(
+            velocidadeDireta, alvo, deltaTime / Mathf.Max(0.01f, rampa));
+
+        bool andando = Mathf.Abs(velocidadeDireta) > 0.005f;
+        bool virando = Mathf.Abs(giro) > 0.01f;
+
+        if (!andando && !virando)
+        {
+            if (!parado) Parar();
+            VelocityRequested = 0f;
+            return;
+        }
+
+        // Giro: enquanto anda, limitado ao raio mínimo da C400 (v/r); parada,
+        // gira no próprio eixo na velocidade reduzida.
+        if (virando && rig != null)
+        {
+            float vAtual = Mathf.Abs(velocidadeDireta) * speed;
+            float giroVel = vAtual > 0.001f
+                ? Mathf.Rad2Deg * vAtual / Mathf.Max(0.01f, raioMinimoGiro)
+                : giroModularVelocidadeParado;
+            rig.Rotate(Vector3.up, giro * giroVel * deltaTime, Space.World);
+        }
+
+        if (!andando || rig == null)
+        {
+            VelocityRequested = 0f;
+            return;
+        }
+
+        parado = false;
+
+        Transform direcao = moverNaDirecaoDoRig ? rig : head;
+        if (direcao == null)
+        {
+            VelocityRequested = 0f;
+            return;
+        }
+        Vector3 forward = Vector3.ProjectOnPlane(direcao.forward, Vector3.up);
+        if (forward.sqrMagnitude < 0.0001f)
+        {
+            VelocityRequested = 0f;
+            return;
+        }
+        forward.Normalize();
+
+        float sinal = velocidadeDireta < 0f ? -1f : 1f;
+        float fator = sinal < 0f ? backwardSpeedFactor : 1f;
+        float velocidadeAtual = Mathf.Abs(velocidadeDireta) * speed * fator;
+        Vector3 delta = forward * (sinal * velocidadeAtual * deltaTime);
+        VelocityRequested = velocidadeAtual;
+
+        // Mesma proteção do MoveWithInput: o Y é da rampa, não do contato.
+        float yAntes = rig.position.y;
+        if (controller != null && controller.enabled)
+            controller.Move(delta);
+        else
+            rig.position += delta;
+
+        Vector3 pos = rig.position;
+        if (pos.y > yAntes + 0.0001f)
+        {
+            pos.y = yAntes;
+            rig.position = pos;
         }
     }
 

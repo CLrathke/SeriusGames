@@ -67,6 +67,14 @@ namespace SeriusGames.Entrada
         public string Id { get { return id; } }
         public bool Ativo { get { return ativo && isActiveAndEnabled; } }
 
+        // Acesso somente leitura para componentes de controle (ex.: CadeiraRealControl).
+        public float Yaw { get { lock (trava) { return cabecaYaw; } } }
+        public float Pitch { get { lock (trava) { return cabecaPitch; } } }
+        public float Roll { get { lock (trava) { return cabecaRoll; } } }
+        public bool TemCabeca { get { lock (trava) { return temCabeca; } } }
+        public bool Vivo { get { lock (trava) { return Time.realtimeSinceStartup - ultimoPacoteLocal <= timeout; } } }
+        public float UltimoPacote { get { lock (trava) { return ultimoPacoteLocal; } } }
+
         private readonly ConcurrentQueue<string> fila = new ConcurrentQueue<string>();
         private readonly object trava = new object();
         private Thread thread;

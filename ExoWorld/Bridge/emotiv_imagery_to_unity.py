@@ -7,6 +7,7 @@ import queue
 import traceback
 import socket
 import ssl
+import statistics
 import threading
 import time
 import traceback
@@ -46,7 +47,7 @@ SETAS = {0: "●", 1: "↑", 2: "→", 3: "←", 4: "↓"}
 
 BG, FG, GRAY = "#1e1e24", "#f2f2f2", "#5c5c66"
 RED, YELLOW, GREEN, BLUE = "#e74c3c", "#f1c40f", "#2ecc71", "#4a90e2"
-FRAME_MS = 33
+FRAME_MS = 16  # ~60 Hz: publica o comando da cadeira sem esperar o tick de 30 Hz
 
 # --- Focus Gate (replicado de emotiv_espnow.py) ------------------------------------
 # A cadeira real usa o FOCO (attention/engagement) como trava de segurança:
@@ -129,6 +130,20 @@ def eixo_wsad_histerese(valor, anterior, ligar, desligar):
     return 0.0
 
 
+def eixo_wsad_gate(valor, anterior, ligar, desligar, velocidade, vel_min=2.0):
+    """WSAD com histerese + velocity-gating apenas na ENTRADA.
+
+    Drift lento nunca entra (velocidade baixa). Uma vez ativo, o comando se
+    sustenta enquanto o angulo continuar alem de 'desligar' — a cabeca pode
+    ficar parada inclinada que a cadeira continua andando. So solta quando
+    voltar ao neutro.
+    """
+    novo = eixo_wsad_histerese(valor, anterior, ligar, desligar)
+    if novo != 0.0 and anterior == 0.0 and velocidade < vel_min:
+        return 0.0
+    return novo
+
+
 def zona_neutra(valor, ativo, ligar, desligar):
     """Versão analógica da zona neutra (usada no giro do modo imagética).
 
@@ -144,6 +159,107 @@ def zona_neutra(valor, ativo, ligar, desligar):
     if abs(valor) >= ligar:
         return valor, True
     return 0.0, False
+
+class FiltroDirecao:
+    """Porta do LeitorIMU de controle_imu.py para o modo "só IMU".
+
+    Recebe pitch/roll em GRAUS da geometria real (insight_tilt.angulos_por_calib)
+    a cada amostra 'mot' e devolve um comando analógico assinado:
+
+        (pitch_cmd, turn_cmd)
+        pitch_cmd > 0 = frente, pitch_cmd < 0 = ré
+        turn_cmd  > 0 = direita, turn_cmd  < 0 = esquerda
+
+    Convenção da cadeira real: pitch > 0 = frente, roll > 0 = direita.
+
+    Regras iguais às da cadeira real:
+    - mediana das últimas N amostras (tremor da IMU);
+    - histerese: entra em 'libera', só volta ao neutro abaixo de 'solta';
+    - 'dwell' evita que um pico isolado mude a direção;
+    - 'margem' evita oscilar entre eixos em inclinações diagonais;
+    - parada é imediata (sem dwell);
+    - velocidade proporcional ao ângulo entre 'libera' e 'max_ang';
+    - só o eixo dominante fica ativo, como no controle real.
+    """
+
+    def __init__(self, libera=15.0, solta=9.0, max_ang=35.0,
+                 margem=5.0, dwell=0.12, media=5):
+        self.libera = float(libera)
+        self.solta = min(float(solta), self.libera)
+        self.max_ang = max(self.libera + 1.0, float(max_ang))
+        self.margem = max(0.0, float(margem))
+        self.dwell = max(0.0, float(dwell))
+        self.media_n = max(1, int(media))
+        self.hist = collections.deque(maxlen=self.media_n)
+        self.reset()
+
+    def reset(self):
+        self.pitch = self.roll = self.mag = 0.0
+        self.direcao = "PARAR"
+        self.desde = None
+        self.pitch_cmd = 0.0
+        self.turn_cmd = 0.0
+        self.hist.clear()
+
+    def update(self, pitch, roll, agora):
+        p, r = float(pitch), float(roll)
+        if not (math.isfinite(p) and math.isfinite(r)):
+            self.reset()
+            return 0.0, 0.0
+
+        self.hist.append((p, r))
+        if len(self.hist) < self.media_n:
+            return 0.0, 0.0
+
+        p = statistics.median(item[0] for item in self.hist)
+        r = statistics.median(item[1] for item in self.hist)
+        self.pitch, self.roll = p, r
+        mag = max(abs(p), abs(r))
+        self.mag = mag
+
+        # Histerese de movimento: neutro exige 'libera'; ativo solta em 'solta'.
+        base = self.solta if self.direcao != "PARAR" else self.libera
+        if mag < base:
+            d = "PARAR"
+        else:
+            # Geometria real: pitch + = frente, roll + = direita (igual ao
+            # controle_imu.py). Sem adivinhação de sinal.
+            if abs(p) >= abs(r):
+                d = "FRENTE" if p > 0 else "TRAS"
+            else:
+                d = "DIREITA" if r > 0 else "ESQUERDA"
+            # Inclinação diagonal: mantém a direção atual dentro da margem.
+            if (d != self.direcao
+                    and abs(abs(p) - abs(r)) <= self.margem):
+                d = self.direcao
+
+        if d != self.direcao:
+            self.direcao, self.desde = d, agora
+            if d == "PARAR":  # parada imediata, sem dwell
+                self.pitch_cmd = self.turn_cmd = 0.0
+                return 0.0, 0.0
+
+        if self.direcao == "PARAR":
+            self.pitch_cmd = self.turn_cmd = 0.0
+            return 0.0, 0.0
+
+        if self.desde is None:
+            self.desde = agora
+        if agora - self.desde < self.dwell:
+            self.pitch_cmd = self.turn_cmd = 0.0
+            return 0.0, 0.0
+
+        f = (mag - base) / max(1e-6, self.max_ang - base)
+        intens = min(1.0, max(0.0, f))
+        if self.direcao == "FRENTE":
+            self.pitch_cmd, self.turn_cmd = intens, 0.0
+        elif self.direcao == "TRAS":
+            self.pitch_cmd, self.turn_cmd = -intens, 0.0
+        elif self.direcao == "DIREITA":
+            self.pitch_cmd, self.turn_cmd = 0.0, intens
+        else:  # ESQUERDA
+            self.pitch_cmd, self.turn_cmd = 0.0, -intens
+        return self.pitch_cmd, self.turn_cmd
 
 def mix(c1, c2, t):
     t = min(max(t, 0.0), 1.0)
@@ -437,6 +553,18 @@ def headset_worker(q, stop, state, args):
     # Janela curta para mediana da cabeça: o ACC é ruidoso e uma amostra
     # sozinha faz a visão tremer.
     janela_cabeca = collections.deque(maxlen=15)
+    # Modo "só IMU" (cadeira real): janela curta (5 quaternions) e filtro de
+    # direção portado do controle_imu.py. Roda aqui, na thread do Cortex, a
+    # ~64 Hz — não na thread da interface.
+    janela_drive = collections.deque(
+        maxlen=max(1, int(getattr(args, "drive_janela", 5))))
+    filtro_drive = FiltroDirecao(
+        libera=getattr(args, "drive_libera", 15.0),
+        solta=getattr(args, "drive_solta", 9.0),
+        max_ang=getattr(args, "drive_max", 35.0),
+        margem=getattr(args, "drive_margem", 5.0),
+        dwell=getattr(args, "drive_dwell", 0.12),
+        media=getattr(args, "drive_media", 5))
     # Compensação de deriva: o quaternion do Insight deriva alguns graus por
     # minuto mesmo com a cabeça parada. Sem correção, isso ultrapassa qualquer
     # zona morta e a cadeira anda sozinha.
@@ -542,6 +670,11 @@ def headset_worker(q, stop, state, args):
                     mot = list(msg["mot"])
                     state.add_mot(mot)
                     janela_cabeca.append(mot)
+                    # Drive por GRAVIDADE: guarda o vetor unitário do ACC (não
+                    # o quaternion). É a geometria real da cadeira, imune a yaw.
+                    g_drive = tilt.amostra_unitaria(mot, mot_cols)
+                    if g_drive is not None and all(math.isfinite(x) for x in g_drive):
+                        janela_drive.append(g_drive)
                     agora = time.monotonic()
 
                     hcalib = state.get_head_calib()
@@ -550,6 +683,8 @@ def headset_worker(q, stop, state, args):
                         compensador.reset()
                         estavel_desde = None
                         prev_ang = None
+                        filtro_drive.reset()
+                        janela_drive.clear()
                     dt_mot = min(0.2, max(0.0, agora - ultimo_mot_t))
                     ultimo_mot_t = agora
 
@@ -565,6 +700,8 @@ def headset_worker(q, stop, state, args):
                             if state.consumir_recentrar():
                                 compensador.recentrar(ang)
                                 estavel_desde = None
+                                filtro_drive.reset()
+                                janela_drive.clear()
                                 q.put(("status",
                                        "Neutro recentrado nesta pose.", GREEN))
                             # Estabilidade: variação angular < 1°/s.
@@ -610,9 +747,34 @@ def headset_worker(q, stop, state, args):
                             pass
                     q.put(("head", yaw, pitch, roll, agora, vel, vel_y, vel_p))
 
+                    # Comando do modo "só IMU": analógico, calculado a cada
+                    # amostra 'mot' (64 Hz), como no controle_imu.py. O Unity
+                    # só traduz o valor; não repete mediana/dwell.
+                    #
+                    # Fonte dos ângulos = GRAVIDADE projetada nos eixos
+                    # calibrados (tilt.angulos_por_calib). Sem cross-coupling
+                    # e sem deriva: uma inclinação pura fica num eixo só.
+                    #
+                    # Calculado SEMPRE (não só em --somente-mot): a porta 5007
+                    # do modo 3 recebe este comando nas duas formas de iniciar
+                    # a ponte. A porta 5005 (imagética) fica intacta.
+                    tilt_calib = (hcalib or {}).get("tilt")
+                    if tilt_calib is not None and len(janela_drive) >= filtro_drive.media_n:
+                        try:
+                            g_med = tilt.mediana_vetores(list(janela_drive))
+                            p_deg, r_deg = tilt.angulos_por_calib(g_med, tilt_calib)
+                            p_cmd, t_cmd = filtro_drive.update(p_deg, r_deg, agora)
+                        except Exception:
+                            p_cmd = t_cmd = 0.0
+                    else:
+                        if tilt_calib is None:
+                            filtro_drive.reset()
+                        p_cmd = t_cmd = 0.0
+                    q.put(("drive", p_cmd, t_cmd, agora))
+
                     # Diagnóstico bruto (não vai para o Unity): permite conferir
                     # Q0..Q3, ACC e MAG de cada movimento e o sinal aplicado.
-                    if agora - imu_debug_desde >= 0.25:
+                    if agora - imu_debug_desde >= 1.0:
                         imu_debug_desde = agora
                         try:
                             bruto = {
@@ -630,9 +792,13 @@ def headset_worker(q, stop, state, args):
                                 "estavel_desde": estavel_desde,
                                 "vel_angular": vel,
                                 "deriva_tau": compensador.tau,
+                                "tilt_calibrado": tilt_calib is not None,
+                                "drive": [p_cmd, t_cmd],
                             }
-                            with open(IMU_DEBUG_FILE, "w", encoding="utf-8") as fh:
-                                json.dump(bruto, fh)
+                            # I/O FORA do loop de 64 Hz: a pasta é OneDrive e a
+                            # sincronização podia travar a leitura do socket.
+                            # Quem grava é a thread da interface (_tick).
+                            q.put(("imu_debug", bruto))
                         except Exception:
                             pass
 
@@ -676,11 +842,16 @@ def headset_worker(q, stop, state, args):
 # --- UDP direto para o Unity --------------------------------------------------------
 
 class UdpBridge:
-    """Envia imagética (forward) e IMU (turn) separados para o Unity.
+    """Envia os dados da cabeça para o Unity.
 
     A cena tem dois adaptadores IMU em portas diferentes (EMOTIV=5005 e
-    IMU=5007). Enviar para as duas evita que o modo "IMU da cabeça" fique
-    mudo quando a ponte roda com a porta padrão 5005.
+    IMU=5007):
+    - a porta principal (5005) recebe o yaw analógico com zona neutra, usado
+      pelo modo EMOTIV;
+    - as demais (5007) recebem o WSAD digital (-1/0/+1), usado pelo modo
+      "só IMU".
+    Enviar para as duas evita que o modo "IMU da cabeça" fique mudo quando a
+    ponte roda com a porta padrão 5005.
     """
 
     def __init__(self, ip, ports, porta_principal=None):
@@ -710,53 +881,47 @@ class UdpBridge:
         # o movimento é autorizado. A cabeça é independente (headVivo).
         vivo = com_vivo
         cabeca_viva = imu_vivo and calibrado
-        yaw, pitch, roll = cabeca
+        # Cabeça: cada porta recebe o seu formato (analógico x digital).
+        digital = cabeca_imu if cabeca_imu is not None else cabeca
         # Espelha o estado da calibração para o Unity. Assim o menu in-game
         # mostra as mesmas fases/instruções da janela Python, sem precisar
         # enxergar o Tkinter.
         c = calib or {}
-        obj = {
-            "v": 4,
-            "seq": self.seq,
-            "t": time.time(),
-            "device": "insight",
-            "source": "imagery",
-            "act": act,
-            "pow": round(powv, 3) if powv is not None else 0.0,
-            "forward": bool(forward and vivo),
-            "turn": round(turn, 3) if vivo else 0.0,
-            "yaw": round(yaw, 3) if cabeca_viva else 0.0,
-            "pitch": round(pitch, 3) if cabeca_viva else 0.0,
-            "roll": round(roll, 3) if cabeca_viva else 0.0,
-            "headVivo": bool(cabeca_viva),
-            "vivo": bool(vivo),
-            "quality": 1.0 if vivo else 0.0,
-            "calibAtiva": bool(c.get("ativa", False)),
-            "calibOk": bool(c.get("ok", calibrado)),
-            "calibFase": str(c.get("fase", "")),
-            "calibInstrucao": str(c.get("instrucao", "")),
-            "calibTempo": str(c.get("tempo", "")),
-            "calibMensagem": str(c.get("mensagem", "")),
-            "focus": round(float(focus), 3),
-            "gateOpen": bool(gate_open),
-        }
+
+        def montar(tripla):
+            yaw, pitch, roll = tripla
+            return {
+                "v": 4,
+                "seq": self.seq,
+                "t": time.time(),
+                "device": "insight",
+                "source": "imagery",
+                "act": act,
+                "pow": round(powv, 3) if powv is not None else 0.0,
+                "forward": bool(forward and vivo),
+                "turn": round(turn, 3) if vivo else 0.0,
+                "yaw": round(yaw, 3) if cabeca_viva else 0.0,
+                "pitch": round(pitch, 3) if cabeca_viva else 0.0,
+                "roll": round(roll, 3) if cabeca_viva else 0.0,
+                "headVivo": bool(cabeca_viva),
+                "vivo": bool(vivo),
+                "quality": 1.0 if vivo else 0.0,
+                "calibAtiva": bool(c.get("ativa", False)),
+                "calibOk": bool(c.get("ok", calibrado)),
+                "calibFase": str(c.get("fase", "")),
+                "calibInstrucao": str(c.get("instrucao", "")),
+                "calibTempo": str(c.get("tempo", "")),
+                "calibMensagem": str(c.get("mensagem", "")),
+                "focus": round(float(focus), 3),
+                "gateOpen": bool(gate_open),
+            }
+
         try:
-            dados = json.dumps(obj).encode("utf-8")
-            dados_imu = dados
-            if cabeca_imu is not None and tuple(cabeca_imu) != tuple(cabeca):
-                # Pacote específico do modo "só IMU": pitch/yaw já chegam
-                # digitados (-1/0/+1), então o perfil do Unity nunca transforma
-                # uma inclinação residual em movimento contínuo da cadeira.
-                obj_imu = dict(obj)
-                yi, pi, ri = cabeca_imu
-                obj_imu["yaw"] = round(yi, 3) if cabeca_viva else 0.0
-                obj_imu["pitch"] = round(pi, 3) if cabeca_viva else 0.0
-                obj_imu["roll"] = round(ri, 3) if cabeca_viva else 0.0
-                dados_imu = json.dumps(obj_imu).encode("utf-8")
             for porta in self.ports:
-                payload = dados if porta == self.porta_principal else dados_imu
+                tripla = cabeca if porta == self.porta_principal else digital
+                dados = json.dumps(montar(tripla)).encode("utf-8")
                 try:
-                    self.sock.sendto(payload, (self.ip, porta))
+                    self.sock.sendto(dados, (self.ip, porta))
                 except Exception as e:
                     print(f"[udp] {self.ip}:{porta}: {e}")
         except Exception as e:
@@ -822,7 +987,14 @@ class App:
             head.set_signs(**self.sinais)
             if h.get("qcal") and h.get("mapa"):
                 self.state.set_head_calib(h)
-                self.q.put(("status", "Calibração IMU (quaternion) carregada.", GREEN))
+                if h.get("tilt"):
+                    self.q.put(("status",
+                                "Calibração IMU carregada (drive por gravidade).", GREEN))
+                else:
+                    self.q.put(("status",
+                                "Calibração carregada, mas o modo só IMU precisa "
+                                "recalibrar (gravidade). Clique em 'Calibrar IMU'.",
+                                YELLOW))
             elif h:
                 self.q.put(("status",
                             "Calibração antiga ignorada. Clique em 'Calibrar IMU'.",
@@ -867,6 +1039,11 @@ class App:
         self.shown = 0.0
         self.last_tick = time.monotonic()
         self.cabeca_vel = 0.0
+        # Comando do modo "só IMU" calculado na thread do Cortex (FiltroDirecao).
+        self.drive_pitch = 0.0
+        self.drive_turn = 0.0
+        self.drive_ts = None
+        self._debug_desde = 0.0
         # Foco (trava de segurança, replicado da cadeira real).
         # Por padrão DESLIGADO: o usuário quer controle só pela IMU.
         self.usar_foco = getattr(args, "usar_foco", False)
@@ -1018,7 +1195,7 @@ class App:
         self.state_label = self._label("AGUARDANDO", 19, GRAY, True)
 
         self.mod_label = self._label(
-            ("IMU / WSAD  (pitch = W/S, yaw = A/D)" if self.args.somente_mot else
+            ("CADEIRA REAL  (pitch = frente/re, roll = giro)" if self.args.somente_mot else
              "IMAGÉTICA / MODULAÇÃO  (verde = mais 'push')"),
             12, FG, True)
         self.mod_label.pack_configure(pady=(6, 0))
@@ -1453,6 +1630,13 @@ class App:
                                 "Neutra capturada. Agora siga as direções.", BLUE))
                     continue
 
+                # Fases de GRAVIDADE para o drive (modo só IMU):
+                # 4 = olhe para baixo (frente), 5 = incline à direita.
+                if indice == 4:
+                    amostras["frente"] = coletadas
+                elif indice == 5:
+                    amostras["direita"] = coletadas
+
                 a = head.angulos_relativos(
                     coletadas[-12:], self.state.mot_cols, ref)
                 valor = a[eixo]
@@ -1481,6 +1665,21 @@ class App:
                 else:
                     resumo.append(f"{eixo} mantido")
             head.set_signs(**self.sinais)
+
+            # Calibração por GRAVIDADE (drive do modo só IMU). Reaproveita as
+            # fases neutro / olhe-para-baixo / incline-à-direita já capturadas.
+            # Geometria real da cadeira: sem cross-coupling e sem deriva.
+            try:
+                tilt_calib, tilt_info = tilt.calibrar_robusto(
+                    amostras, self.state.mot_cols)
+                ref["tilt"] = dict(tilt_calib)
+                ref["tilt"]["info"] = tilt_info
+                self.state.set_head_calib(ref)
+                resumo.append("drive por gravidade OK")
+            except ValueError as e:
+                self.q.put(("status",
+                            "Drive por gravidade não calibrado: " + str(e)
+                            + " — recalibre inclinando mais.", YELLOW))
 
             debug = {"fases": [f[0] for f in self.FASES_CAL],
                      "medidas": medidas, "diag": diag,
@@ -1529,47 +1728,39 @@ class App:
           por deriva nem por uma inclinação pequena e involuntária.
         """
         y, p, r = bruto
-        # Velocidade-gated: a cadeira SÓ se move enquanto a cabeça está em
-        # movimento deliberado. Em repouso (drift, olhar para a tela, tremor
-        # do sensor) o comando é SEMPRE zero, independente do ângulo. Isso é
-        # a garantia de 99% de que ela não anda sozinha.
+        # Velocity-gating: a ENTRADA de um comando exige gesto deliberado
+        # (bloqueia drift lento). Depois de ativo, o comando se sustenta
+        # enquanto a cabeça continuar inclinada — pode ficar parada inclinada
+        # que a cadeira continua andando; só solta ao voltar ao neutro.
         limiar_y = max(0.01, float(getattr(self.args, "yaw_limiar", 0.20)))
         limiar_p = max(0.01, float(getattr(self.args, "pitch_limiar", 0.25)))
-        # Velocity-gating: só zera quando a cabeça está parada E perto do
-        # neutro (deriva). Se a cabeça está inclinada além da zona morta,
-        # o movimento se sustenta mesmo com velocidade baixa (cabeça parada
-        # na posição inclinada) — senão a cadeira para sozinha e o usuário
-        # precisa reenviar o comando.
-        vel = getattr(self, "cabeca_vel", 0.0)
+        solta_y = max(0.01, float(getattr(self.args, "yaw_solta",
+                                            limiar_y * 0.55)))
+        solta_p = max(0.01, float(getattr(self.args, "pitch_solta",
+                                            limiar_p * 0.55)))
         vel_y = getattr(self, "cabeca_vel_yaw", 0.0)
         vel_p = getattr(self, "cabeca_vel_pitch", 0.0)
-        # Velocity-gating por eixo: cada comando só é emitido quando aquele
-        # eixo específico está em movimento deliberado. Assim, virar a cabeça
-        # (yaw) não dispara movimento para frente (pitch) e vice-versa.
-        # Em repouso (vel < 2.0 em todos os eixos) o comando é zero.
-        if vel_y < 2.0:
-            self._wsad["yaw"] = 0.0
+
+        # WSAD digital com histerese. Cada eixo é independente: virar a
+        # cabeça (yaw) não dispara frente (pitch) e vice-versa.
+        self._wsad["yaw"] = eixo_wsad_gate(
+            y, self._wsad["yaw"], limiar_y * 1.4, solta_y, vel_y)
+        self._wsad["pitch"] = eixo_wsad_gate(
+            p, self._wsad["pitch"], limiar_p * 1.4, solta_p, vel_p)
+
+        # Nada ativo e cabeça parada: saída exatamente zero (anti-drift).
+        if (self._wsad["yaw"] == 0.0 and self._wsad["pitch"] == 0.0
+                and vel_y < 2.0 and vel_p < 2.0):
             self._zona_ativa["yaw"] = False
-        if vel_p < 2.0:
-            self._wsad["pitch"] = 0.0
             self._zona_ativa["pitch"] = False
-        if vel < 2.0 and vel_y < 2.0 and vel_p < 2.0:
             return (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)
-        if vel_y >= 2.0:
-            yz, self._zona_ativa["yaw"] = zona_neutra(
-                y, self._zona_ativa["yaw"], limiar_y * 1.4, limiar_y)
-            self._wsad["yaw"] = eixo_wsad_histerese(
-                y, self._wsad["yaw"], limiar_y * 1.4, limiar_y)
-        else:
-            yz = 0.0
+
+        # Yaw analógico (zona neutra) para a porta principal / modo EMOTIV.
+        yz, self._zona_ativa["yaw"] = zona_neutra(
+            y, self._zona_ativa["yaw"], limiar_y * 1.4, solta_y)
+        if self._wsad["yaw"] == 0.0:
             self._zona_ativa["yaw"] = False
-            self._wsad["yaw"] = 0.0
-        if vel_p >= 2.0:
-            self._wsad["pitch"] = eixo_wsad_histerese(
-                p, self._wsad["pitch"], limiar_p * 1.4, limiar_p)
-        else:
-            self._wsad["pitch"] = 0.0
-            self._zona_ativa["pitch"] = False
+            yz = 0.0
         return (yz, p, r), (self._wsad["yaw"], self._wsad["pitch"], 0.0)
 
     def recentrar(self):
@@ -1634,6 +1825,16 @@ class App:
                     self.cabeca_vel_yaw = msg[6] if len(msg) > 6 else 0.0
                     self.cabeca_vel_pitch = msg[7] if len(msg) > 7 else 0.0
                     self.last_head = agora
+                elif msg[0] == "drive":
+                    # Comando analógico já filtrado na thread do Cortex.
+                    _, self.drive_pitch, self.drive_turn, self.drive_ts = msg
+                elif msg[0] == "imu_debug":
+                    # Gravado aqui (thread da GUI), não no loop de 64 Hz.
+                    try:
+                        with open(IMU_DEBUG_FILE, "w", encoding="utf-8") as fh:
+                            json.dump(msg[1], fh)
+                    except Exception:
+                        pass
                 elif msg[0] == "focus":
                     if self.usar_foco:
                         self.focus_value = float(msg[1])
@@ -1709,17 +1910,37 @@ class App:
             imu_vivo = (self.last_head is not None
                         and now - self.last_head <= STALE_S)
             turn = 0.0  # o corpo gira junto com o olhar (CameraHeightFix)
-            bruto = self.cabeca if (imu_vivo and calibrado) else (0.0, 0.0, 0.0)
-            cabeca, cabeca_imu = self._comandos_cabeca(bruto)
 
             if self.args.somente_mot:
-                # Referencia controle_imu.py: somente 'mot'. Modo WSAD:
-                # pitch = W/S e yaw = A/D, enviados como -1, 0 ou +1.
+                # Modo "cadeira real": a ponte JÁ calculou o comando analógico
+                # a 64 Hz na thread do Cortex (FiltroDirecao), com a mesma
+                # lógica do controle_imu.py. Aqui só publicamos o último
+                # comando — sem mediana/dwell/EMA duplicados no Unity.
                 sinal_vivo = imu_vivo and calibrado
-                cabeca = cabeca_imu
+                drive_vivo = (self.drive_ts is not None
+                              and now - self.drive_ts <= 0.5)
+                if sinal_vivo and drive_vivo:
+                    turn_cmd = float(self.drive_turn)
+                    pitch_cmd = float(self.drive_pitch)
+                else:
+                    turn_cmd = pitch_cmd = 0.0
+                # Campo 'yaw' do pacote = giro; 'pitch' = frente/ré.
+                cabeca = (turn_cmd, pitch_cmd, 0.0)
+                cabeca_imu = cabeca
                 forward = False
                 self.candidate = None
             else:
+                bruto = (self.cabeca if (imu_vivo and calibrado)
+                         else (0.0, 0.0, 0.0))
+                cabeca, cabeca_imu = self._comandos_cabeca(bruto)
+                # A porta 5007 (modo "só IMU") usa o comando analógico da
+                # cadeira real, igual ao modo somente-mot. A porta 5005
+                # (imagética) continua com o comando calculado acima.
+                drive_vivo = (self.drive_ts is not None
+                              and now - self.drive_ts <= 0.5)
+                if drive_vivo and imu_vivo and calibrado:
+                    cabeca_imu = (float(self.drive_turn),
+                                  float(self.drive_pitch), 0.0)
                 sinal_vivo = (self.last_mc is not None
                               and now - self.last_mc <= STALE_S)
                 if not sinal_vivo or self.pow < self.args.pow_off:
@@ -1759,25 +1980,29 @@ class App:
                       self.calib_estado, cabeca_imu,
                       focus=getattr(self, "focus_value", 0.0),
                       gate_open=getattr(self, "gate_open", True))
-        # Diagnóstico do comando efetivamente enviado à cadeira.
-        try:
-            with open(os.path.join(BASE_DIR, "cadeira_debug.json"), "w",
-                      encoding="utf-8") as fh:
-                json.dump({
-                    "t": time.strftime("%H:%M:%S"),
-                    "cabeca_vel": getattr(self, "cabeca_vel", None),
-                    "focus": getattr(self, "focus_value", None),
-                    "gate_open": getattr(self, "gate_open", None),
-                    "cabeca_principal": cabeca,
-                    "cabeca_imu": cabeca_imu,
-                    "forward": bool(forward),
-                    "turn": turn,
-                    "sinal_vivo": bool(sinal_vivo),
-                    "imu_vivo": bool(imu_vivo),
-                    "calibrado": bool(calibrado),
-                }, fh)
-        except Exception:
-            pass
+        # Diagnóstico do comando efetivamente enviado à cadeira. A pasta fica
+        # no OneDrive, então gravamos no máximo 2x/s (antes era a cada frame).
+        if now - self._debug_desde >= 0.5:
+            self._debug_desde = now
+            try:
+                with open(os.path.join(BASE_DIR, "cadeira_debug.json"), "w",
+                          encoding="utf-8") as fh:
+                    json.dump({
+                        "t": time.strftime("%H:%M:%S"),
+                        "cabeca_vel": getattr(self, "cabeca_vel", None),
+                        "focus": getattr(self, "focus_value", None),
+                        "gate_open": getattr(self, "gate_open", None),
+                        "cabeca_principal": cabeca,
+                        "cabeca_imu": cabeca_imu,
+                        "drive": [self.drive_turn, self.drive_pitch],
+                        "forward": bool(forward),
+                        "turn": turn,
+                        "sinal_vivo": bool(sinal_vivo),
+                        "imu_vivo": bool(imu_vivo),
+                        "calibrado": bool(calibrado),
+                    }, fh)
+            except Exception:
+                pass
 
         alvo = self.pow if sinal_vivo else 0.0
         self.shown += (alvo - self.shown) * min(1.0, dt * 6)
@@ -1801,6 +2026,19 @@ class App:
                           else "SEM IMAGETICA"), RED
         elif not imu_vivo:
             texto, cor = "SEM IMU", RED
+        elif self.args.somente_mot:
+            yi, pi, _ = getattr(self, "cabeca_imu_atual", (0.0, 0.0, 0.0))
+            sufixo = " + DIREITA" if yi > 0.01 else " + ESQUERDA" if yi < -0.01 else ""
+            if pi > 0.01:
+                texto, cor = "FRENTE" + sufixo, GREEN
+            elif pi < -0.01:
+                texto, cor = "RÉ" + sufixo, GREEN
+            elif yi > 0.01:
+                texto, cor = "VIRANDO DIREITA", GREEN
+            elif yi < -0.01:
+                texto, cor = "VIRANDO ESQUERDA", GREEN
+            else:
+                texto, cor = "PARADO - incline a cabeca", YELLOW
         elif not self.args.somente_mot and self.pow < self.args.pow_off:
             texto, cor = "PARADO - aumente a forca", YELLOW
         elif not forward and self.candidate is not None:
@@ -1828,16 +2066,21 @@ class App:
         self.pct.config(text=f"{self.shown * 100:.0f} %  (pow {self.pow:.2f})",
                         fg=cor_barra)
 
-        y, p, r = cabeca
+        if self.args.somente_mot:
+            # No modo 3 'cabeca' é o comando; mostramos os ângulos reais
+            # (suavizados só para diagnóstico).
+            y, p, r = getattr(self, "cabeca", (0.0, 0.0, 0.0))
+        else:
+            y, p, r = cabeca
         gy, gp, gr = (y * head.FAIXAS["yaw"],
                       p * head.FAIXAS["pitch"],
                       r * head.FAIXAS["roll"])
         lado = "direita" if gy > 1 else "esquerda" if gy < -1 else "centro"
         yi, pi, _ = getattr(self, "cabeca_imu_atual", (0.0, 0.0, 0.0))
-        comando = "FRENTE" if pi > 0 else "RÉ" if pi < 0 else "parada"
-        if yi > 0:
+        comando = "FRENTE" if pi > 0.01 else "RÉ" if pi < -0.01 else "parada"
+        if yi > 0.01:
             comando += " + direita"
-        elif yi < 0:
+        elif yi < -0.01:
             comando += " + esquerda"
         self.eixos_txt.config(
             text=(f"yaw {gy:+.0f}° ({lado})   pitch {gp:+.0f}°   roll {gr:+.0f}°\n"
@@ -1881,10 +2124,28 @@ def main():
     ap.add_argument("--somente-mot", action="store_true",
                     help="Usa apenas o stream 'mot' (IMU), como controle_imu.py; "
                          "nao inscreve nem usa imagetica ('com')")
-    ap.add_argument("--pitch-limiar", type=float, default=0.12,
-                    help="WSAD: inclinacao para ativar W/S (0.25 ~= 5 graus)")
-    ap.add_argument("--yaw-limiar", type=float, default=0.10,
-                    help="WSAD: olhar para o lado para ativar A/D (0.20 ~= 9 graus)")
+    ap.add_argument("--pitch-limiar", type=float, default=0.15,
+                    help="WSAD: inclinacao para ativar W/S (0.15 ~= 3.0 graus)")
+    ap.add_argument("--pitch-solta", type=float, default=0.08,
+                    help="WSAD: volta ao neutro para desativar W/S")
+    ap.add_argument("--yaw-limiar", type=float, default=0.15,
+                    help="WSAD: olhar para o lado para ativar A/D (0.15 ~= 6.75 graus)")
+    ap.add_argument("--yaw-solta", type=float, default=0.08,
+                    help="WSAD: volta ao neutro para desativar A/D")
+    ap.add_argument("--drive-libera", type=float, default=15.0,
+                    help="Modo só IMU: inclinação (graus) para começar a andar")
+    ap.add_argument("--drive-solta", type=float, default=9.0,
+                    help="Modo só IMU: inclinação (graus) para voltar ao neutro")
+    ap.add_argument("--drive-max", type=float, default=35.0,
+                    help="Modo só IMU: inclinação (graus) que dá velocidade máxima")
+    ap.add_argument("--drive-margem", type=float, default=5.0,
+                    help="Modo só IMU: margem (graus) para trocar de eixo")
+    ap.add_argument("--drive-dwell", type=float, default=0.12,
+                    help="Modo só IMU: tempo (s) para confirmar a direção")
+    ap.add_argument("--drive-media", type=int, default=5,
+                    help="Modo só IMU: amostras da mediana de ângulos")
+    ap.add_argument("--drive-janela", type=int, default=5,
+                    help="Modo só IMU: quaternions na janela curta")
     ap.add_argument("--auto-conectar", action="store_true",
                     help="Conecta ao Cortex e calibra a IMU automaticamente")
     ap.add_argument("--pow-on", type=float, default=0.55,
@@ -1906,7 +2167,7 @@ def main():
                     help="Ativa a trava de segurança por foco (replicado da "
                          "cadeira real). Por padrão desligado: controle só "
                          "pela IMU.")
-    ap.add_argument("--deriva-tau", type=float, default=0.0,
+    ap.add_argument("--deriva-tau", type=float, default=15.0,
                     help="Constante de tempo (s) da compensação EMA de deriva. "
                          "0 = desligada (usa apenas o recentrar automático).")
     ap.add_argument("--suavizacao", type=float, default=0.15,
@@ -1923,8 +2184,13 @@ def main():
         ap.error("Exija 0 <= pow-off < pow-on <= 1")
     if not 0 <= args.focus_off < args.focus_on <= 1:
         ap.error("Exija 0 <= focus-off < focus-on <= 1")
-    if not 0 <= args.pitch_limiar < 1 or not 0 <= args.yaw_limiar < 1:
-        ap.error("Os limiares WSAD devem ficar entre 0 e 1")
+    if (not 0 <= args.pitch_limiar < 1 or not 0 <= args.yaw_limiar < 1
+            or not 0 <= args.pitch_solta < args.pitch_limiar
+            or not 0 <= args.yaw_solta < args.yaw_limiar):
+        ap.error("Os limiares WSAD devem ficar entre 0 e 1, "
+                 "com solta < limiar")
+    if not 0 <= args.drive_solta < args.drive_libera < args.drive_max:
+        ap.error("Exija 0 <= drive-solta < drive-libera < drive-max")
 
     App(args).root.mainloop()
 

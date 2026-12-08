@@ -14,13 +14,29 @@ namespace SeriusGames.Entrada
         public PerfilEntrada perfil;
         [Tooltip("Desligado = estado sempre zerado, como se nao houvesse dispositivo.")]
         public bool ativo = true;
+        [Tooltip("Quando ligado, o roteador nao le os dispositivos e preserva o estado definido por DefinirEstado (controle externo, ex.: CadeiraRealControl).")]
+        public bool usarEstadoExterno = false;
         [Tooltip("Componentes da cena que implementam IDispositivoEntrada.")]
         public List<MonoBehaviour> dispositivos = new List<MonoBehaviour>();
 
         public EstadoControle Estado { get; private set; } = new EstadoControle();
 
+        /// <summary>
+        /// Permite que componentes de controle (ex.: CadeiraRealControl) substituam
+        /// o estado calculado pelo roteador quando necessario.
+        /// </summary>
+        public void DefinirEstado(EstadoControle estado)
+        {
+            if (estado != null) Estado = estado;
+        }
+
         void Update()
         {
+            // Controle externo (CadeiraRealControl) publica o estado filtrado.
+            // Nao limpar aqui: senao o comando e apagado antes do
+            // DirectLocomotion conseguir usa-lo.
+            if (usarEstadoExterno) return;
+
             Estado.Limpar();
             if (!ativo || perfil == null) return;
 

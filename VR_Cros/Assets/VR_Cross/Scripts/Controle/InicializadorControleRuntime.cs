@@ -46,7 +46,30 @@ namespace VRCross.Controle
         /// </summary>
         public static void Garantir()
         {
-            if (Object.FindAnyObjectByType<GerenciadorModoControle>(FindObjectsInactive.Include) != null) return;
+            if (Object.FindAnyObjectByType<GerenciadorModoControle>(FindObjectsInactive.Include) != null)
+            {
+                // Garante o controlador real mesmo em cenas ja configuradas.
+                if (Object.FindAnyObjectByType<CadeiraRealControl>(FindObjectsInactive.Include) == null)
+                {
+                    var existente = Object.FindAnyObjectByType<GerenciadorModoControle>(FindObjectsInactive.Include);
+                    if (existente != null)
+                    {
+                        var raizExistente = existente.gameObject;
+                        var roteadorExistente = raizExistente.GetComponent<RoteadorEntrada>();
+                        var locomotionExistente = existente.locomotion;
+                        var cadeiraExistente = existente.cadeira;
+                        var emotivExistente = existente.adaptadorEmotiv;
+                        var controladorReal = raizExistente.AddComponent<CadeiraRealControl>();
+                        controladorReal.adaptador = emotivExistente;
+                        controladorReal.roteador = roteadorExistente;
+                        controladorReal.locomotion = locomotionExistente;
+                        controladorReal.cadeira = cadeiraExistente;
+                        controladorReal.gerenciador = existente;
+                        Debug.Log("[CONTROLE] CadeiraRealControl adicionado a cena existente.");
+                    }
+                }
+                return;
+            }
 
             var locomotion = Object.FindAnyObjectByType<DirectLocomotion>(FindObjectsInactive.Include);
             var cadeira = Object.FindAnyObjectByType<CadeiraC400Controller>(FindObjectsInactive.Include);
@@ -86,6 +109,15 @@ namespace VRCross.Controle
             menu.gerenciador = gerenciador;
             menu.mostrarAoIniciar = true;
 
+            // Controle real da C400: mediana, histerese, dwell, eixo dominante
+            // e velocity-gating, portados do controle_imu.py.
+            var real = raiz.AddComponent<CadeiraRealControl>();
+            real.adaptador = emotiv;
+            real.roteador = roteador;
+            real.locomotion = locomotion;
+            real.cadeira = cadeira;
+            real.gerenciador = gerenciador;
+
             if (locomotion != null)
             {
                 locomotion.entradaModular = roteador;
@@ -106,10 +138,12 @@ namespace VRCross.Controle
             perfil.name = "PerfilEntrada_Runtime";
             perfil.mapeamentos.Clear();
 
-            // EMOTIV (imagética): o "push" da imagética move para frente.
-            // O yaw calibrado da cabeça gira; a imagética não gera giro.
+            // EMOTIV: imagética move para frente; yaw calibrado da cabeça gira.
+            // pitch também é mapeado para o modo IMU-only (--somente-mot), em
+            // que a ponte envia comandos digitais estáveis (-1/0/+1).
             Add(perfil, "EMOTIV", "forward", AcaoEntrada.MovimentoY, 1.3f, 0.08f, false);
-            Add(perfil, "EMOTIV", "yaw", AcaoEntrada.Giro, 1.2f, 0.08f, false);
+            Add(perfil, "EMOTIV", "pitch", AcaoEntrada.MovimentoY, 1.0f, 0.15f, false);
+            Add(perfil, "EMOTIV", "yaw", AcaoEntrada.Giro, 1.2f, 0.25f, false);
 
             // Voz: comandos pontuais da ponte_voz.py.
             Add(perfil, "Voz", "forward", AcaoEntrada.MovimentoY, 1f, 0.10f, false);
@@ -118,11 +152,9 @@ namespace VRCross.Controle
             Add(perfil, "Voz", "iniciar", AcaoEntrada.Iniciar, 1f, 0.50f, false);
             Add(perfil, "Voz", "parar", AcaoEntrada.Parar, 1f, 0.50f, false);
 
-            // EMOTIV (só IMU): usa apenas a cabeça, sem imagética.
-            // pitch = frente/ré; yaw = girar. Funciona com --somente-mot e
-            // com a ponte completa (que envia pitch/yaw calibrados).
-            Add(perfil, "IMU", "pitch", AcaoEntrada.MovimentoY, 1.3f, 0.05f, false);
-            Add(perfil, "IMU", "yaw", AcaoEntrada.Giro, 1.2f, 0.08f, false);
+            // IMU genérico (porta 5007): mesmo contrato do EMOTIV.
+            Add(perfil, "IMU", "pitch", AcaoEntrada.MovimentoY, 1.3f, 0.10f, false);
+            Add(perfil, "IMU", "yaw", AcaoEntrada.Giro, 1.2f, 0.25f, false);
 
             // Joystick modular opcional.
             Add(perfil, "Joystick", "axisY", AcaoEntrada.MovimentoY, 1f, 0.12f, false);
