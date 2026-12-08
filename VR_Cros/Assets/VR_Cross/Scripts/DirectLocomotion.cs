@@ -78,6 +78,10 @@ public class DirectLocomotion : MonoBehaviour
     [Tooltip("Raio minimo de giro da C400. Manual: 26 pol. = 0,6604 m. Usado para limitar o giro enquanto anda.")]
     public float raioMinimoGiro = CadeiraC400Specs.RaioMinimoGiro;
 
+    [Header("Giro por analógico (modo Joystick nativo)")]
+    [Tooltip("Quando ligado, o analógico X do controle gira a cadeira. O giro pelo olhar é desligado para não conflitar.")]
+    public bool giroPorAnalogico = true;
+
     [Header("Entrada modular direta (modo só IMU)")]
     [Tooltip("Verdadeiro = usa o comando analógico da ponte direto, sem zona morta/confirmacao/suavizacao; aplica rampa curta e giro proporcional.")]
     public bool entradaModularDireta = false;
@@ -97,8 +101,10 @@ public class DirectLocomotion : MonoBehaviour
 
     // Anti-drift de hardware: o valor do stick no momento da leitura inicial e'
     // guardado como vies e subtraido de todas as leituras seguintes.
+    private VRCross.CadeiraC400Controller cadeira;
     private Vector2 stickBias;
     private bool stickCalibrado;
+    private float stickGiroValor;
     // Apos perder o foco, o Input System pode nao entregar o key-up. So aceitamos
     // o teclado de novo depois que todas as teclas de movimento forem soltas.
     private bool exigirSoltoTeclado;
@@ -110,6 +116,7 @@ public class DirectLocomotion : MonoBehaviour
     {
         if (rig == null) rig = transform;
         if (head == null && Camera.main != null) head = Camera.main.transform;
+        if (cadeira == null) cadeira = FindAnyObjectByType<VRCross.CadeiraC400Controller>();
 
         if (usarEeg)
         {
@@ -165,6 +172,7 @@ public class DirectLocomotion : MonoBehaviour
     private void OnDisable()
     {
         Parar();
+        if (cadeira != null) cadeira.girarComOlhar = true;
         if (stickAction == null) return;
         stickAction.Disable();
         stickAction.Dispose();
@@ -206,6 +214,7 @@ public class DirectLocomotion : MonoBehaviour
         heldFrames = 0;
         VelocityRequested = 0f;
         velocidadeDireta = 0f;
+        stickGiroValor = 0f;
         if (!parado)
         {
             parado = true;
@@ -219,6 +228,7 @@ public class DirectLocomotion : MonoBehaviour
     /// </summary>
     private Vector2 LerManual()
     {
+        stickGiroValor = 0f; // reset; preenchido só pelo caminho do stick
         // Nos modos modulares (EMOTIV/voz/IMU) o teclado e o stick nativos ficam
         // desligados para nao competir com o dispositivo escolhido no menu.
         if (!aceitarControlesNativos) return Vector2.zero;
@@ -259,6 +269,16 @@ public class DirectLocomotion : MonoBehaviour
             stickCalibrado = true;
         }
         Vector2 corrigido = stick - stickBias;
+        // Captura o giro do analógico X (mesmo se Y estiver na zona morta).
+        if (giroPorAnalogico)
+        {
+            stickGiroValor = (Mathf.Abs(corrigido.x) >= deadzone + hysteresis)
+                ? corrigido.x : 0f;
+        }
+        else
+        {
+            stickGiroValor = 0f;
+        }
         corrigido.x = 0f; // sem andar de lado
 
         // Zona morta DURA: resíduo do stick vira zero absoluto.
@@ -325,6 +345,23 @@ public class DirectLocomotion : MonoBehaviour
         {
             Parar();
             return;
+        }
+
+        // Giro pelo analógico X (modo Joystick nativo). A cadeira gira
+        // manualmente; o olhar (VR) continua independente.
+        if (giroPorAnalogico && !modularAtivo && !entradaModularDireta && cadeira != null)
+        {
+            cadeira.girarComOlhar = false;
+        }
+        if (giroPorAnalogico && !modularAtivo && !entradaModularDireta
+            && Mathf.Abs(stickGiroValor) > 0.01f && rig != null)
+        {
+            if (cadeira != null) cadeira.girarComOlhar = false;
+            float vAtual = Mathf.Abs(smoothedInput.y) * speed;
+            float turnSpeed = vAtual > 0.001f
+                ? Mathf.Rad2Deg * vAtual / Mathf.Max(0.01f, raioMinimoGiro)
+                : giroModularVelocidadeParado;
+            rig.Rotate(Vector3.up, stickGiroValor * turnSpeed * Time.deltaTime, Space.World);
         }
 
         // Joystick/teclado são a única fonte de movimento (EEG desligado).
